@@ -64,7 +64,7 @@ useEffect(() => {
       setUser(userData);
       console.log("usss",userData)
 
-      setAvatar(userData.imageUrl ?? null);
+      setAvatar(userData.profileImage ?? null);
     } catch (error) {
       console.error("Failed to fetch user:", error);
     }
@@ -164,18 +164,27 @@ const previewAvatar = async (e: ChangeEvent<HTMLInputElement>) => {
   }
 
   const formData = new FormData();
-  formData.append("image", file);
+  formData.append("profile_picture", file);
 
   try {
     setUploadingAvatar(true);
 
-    const res = await axios.post("/api/products/uploadProfileImage", formData);
+   const res = await axios.post(
+  "/api/products/uploadProfileImage",
+  formData
+);
 
-    setAvatar(res.data.imageUrl);
-  } catch (error) {
-    console.error("Avatar upload failed:", error);
-    alert("Failed to upload profile picture. Please try again.");
-  } finally {
+setAvatar(res.data.imageUrl);
+
+setUser((prev) =>
+  prev ? { ...prev, profileImage: res.data.imageUrl } : prev
+);
+  } catch (error: any) {
+  console.log("STATUS:", error.response?.status);
+  console.log("RESPONSE:", error.response?.data);
+  console.log("REQUEST URL:", error.config?.url);
+  console.log("REQUEST METHOD:", error.config?.method);
+} finally {
     setUploadingAvatar(false);
     e.target.value = "";
   }
