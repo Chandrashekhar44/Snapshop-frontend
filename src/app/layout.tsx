@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   title: "SnapShop",
   description: "Snap it. List it. Sell it.",
   icons: {
-    icon: "/favicon.png",
-    shortcut: "/favicon.png",
+    icon: "/icon.png",
+    shortcut: "/icon.png",
     apple: "/icon.png",
   },
 };
