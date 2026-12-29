@@ -5,6 +5,7 @@ type User = {
   username: string;
   email: string;
   role: "BUYER" | "SELLER";
+  category: string
 };
 
 interface AuthState {

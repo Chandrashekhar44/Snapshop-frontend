@@ -1,9 +1,22 @@
+
 import axios, { AxiosRequestConfig } from "axios";
 import { connectSocket } from "./socket";
+
+declare module "axios" {
+  export interface AxiosRequestConfig {
+    skipAuthRedirect?: boolean;
+  }
+}
 
 interface CustomAxiosRequestConfig extends AxiosRequestConfig {
   _retry?: boolean;
 }
+
+export let isLoggingOut = false;
+
+export const setLoggingOut = (value: boolean) => {
+  isLoggingOut = value;
+};
 
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL,
@@ -15,40 +28,41 @@ api.interceptors.response.use(
   (response) => response,
 
   async (error) => {
-    console.log("INTERCEPTOR ERROR:", error.response?.status);
-
     const originalRequest =
       error.config as CustomAxiosRequestConfig;
 
+    if (isLoggingOut) {
+      return Promise.reject(error);
+    }
+
+    const url = originalRequest?.url || "";
+
+    const isAuthCheck = url.includes("/api/auth/me");
+    const isRefreshRequest = url.includes("/api/auth/refresh-token");
+    const isLogoutRequest = url.includes("/api/auth/logout");
+
     if (
       error.response?.status === 401 &&
+      originalRequest &&
       !originalRequest._retry &&
-      originalRequest.url !== "/api/auth/refresh-token"
+      !isAuthCheck &&
+      !isRefreshRequest &&
+      !isLogoutRequest
     ) {
-      console.log("TRYING REFRESH");
-
       originalRequest._retry = true;
 
       try {
-        console.log("Calling refresh endpoint...");
-
-        const refreshRes = await api.post(
-          "/api/auth/refresh-token"
-        );
-
-        console.log("Refresh response:", refreshRes.status);
+        await api.post("/api/auth/refresh-token");
 
         const retryResponse = await api(originalRequest);
-
-        console.log("Retry successful:", retryResponse.status);
 
         connectSocket();
 
         return retryResponse;
       } catch (err) {
-        console.log("REFRESH FAILED:", err);
-
-        window.location.href = "/sign-in";
+        if (!isLoggingOut && !originalRequest.skipAuthRedirect) {
+          window.location.href = "/sign-in";
+        }
 
         return Promise.reject(err);
       }
