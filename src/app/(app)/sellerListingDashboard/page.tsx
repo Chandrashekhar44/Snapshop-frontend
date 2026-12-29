@@ -1,32 +1,29 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search,
   Plus,
-  MoreVertical,
   Eye,
   Package,
   ImageOff,
+  Trash2,
+  CheckCircle2,
+  X,
+  AlertTriangle,
+  RefreshCw,
 } from "lucide-react";
 import axios from "../../../lib/axios";
 import { useRouter } from "next/navigation";
-const FONT_IMPORT_STYLE = `
-  @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
-  .font-display {
-    font-family: 'Fraunces', serif;
-    font-feature-settings: 'ss01' 1;
-  }
 
-  .font-body {
-    font-family: 'Inter', sans-serif;
-  }
-
-  .font-mono {
-    font-family: 'JetBrains Mono', monospace;
-  }
-`;
+const API = {
+  list: "/api/products/seedListings",
+  remove: (id: number | string) => `/api/products/product/${id}`, 
+};
+const ROUTES = {
+  create: "/sellOrBuy",
+};
 
 type Listing = {
   id: number | string;
@@ -44,408 +41,368 @@ type Listing = {
   status?: string;
 };
 
-function StampBadge({ status }: { status: string }) {
-  const label = status.toUpperCase();
+type Toast = { kind: "success" | "error"; text: string } | null;
 
-  return (
-    <span
-      className="font-mono inline-flex items-center justify-center rounded-full border px-2.5 py-0.5 text-[10px] tracking-[0.14em] whitespace-nowrap"
-      style={{
-        borderStyle: status === "Sold out" ? "dashed" : "solid",
-        borderWidth: status === "Active" ? 1.5 : 1,
-        borderColor: "rgba(10,10,10,0.55)",
-        color:
-          status === "Sold out"
-            ? "rgba(10,10,10,0.45)"
-            : "#0A0A0A",
-        transform:
-          status === "Active" ? "rotate(-1.5deg)" : "none",
-      }}
-    >
-      {label}
-    </span>
-  );
-}
+const getStatus = (l: Listing) =>
+  l.status || (l.stock === 0 ? "Sold out" : "Active");
 
-function Thumb({
-  title,
-  image,
-}: {
-  title: string;
-  image?: string;
-}) {
-  if (image) {
+const getListingImage = (l: Listing) => {
+  if (l.image) return l.image;
+  if (l.imageUrl) return l.imageUrl;
+  if (Array.isArray(l.images) && l.images.length > 0) return l.images[0];
+  return undefined;
+};
+
+const formatDate = (date: string) => {
+  if (!date) return "";
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+};
+
+const formatPrice = (price: number) =>
+  `₹${Number(price || 0).toLocaleString("en-IN")}`;
+
+
+
+function ProductImage({ src, alt }: { src?: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!src || failed) {
     return (
-      <div className="aspect-square w-full max-h-48 sm:max-h-52 shrink-0 bg-white flex items-center justify-center overflow-hidden">
-        <img
-          src={image}
-          alt={title}
-          className="w-full h-full object-cover"
-        />
+      <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-slate-100 to-slate-200 text-slate-400">
+        <ImageOff className="size-7" strokeWidth={1.5} />
+        <span className="text-xs font-medium">No image</span>
       </div>
     );
   }
 
   return (
-    <div
-      className="aspect-square w-full max-h-48 sm:max-h-52 shrink-0 bg-white flex items-center justify-center overflow-hidden p-5 sm:p-6"
-      aria-label={`${title} placeholder image`}
-    >
-      <div
-        className="w-full h-full rounded-sm opacity-[0.35]"
-        style={{
-          backgroundImage:
-            "repeating-linear-gradient(135deg, #0A0A0A 0, #0A0A0A 1px, transparent 1px, transparent 8px)",
-        }}
-      />
+    <img
+      src={src}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+    />
+  );
+}
+
+function SkeletonCard() {
+  return (
+    <div className="animate-pulse overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div className="aspect-[4/3] bg-slate-100" />
+      <div className="space-y-3 p-4">
+        <div className="h-3 w-16 rounded bg-slate-100" />
+        <div className="h-4 w-3/4 rounded bg-slate-100" />
+        <div className="h-6 w-24 rounded bg-slate-100" />
+        <div className="h-10 w-full rounded-xl bg-slate-100" />
+      </div>
     </div>
   );
 }
 
+
 export default function SellerListingsDashboard() {
-  const [query, setQuery] = useState("");
-  const [seedListing, setSeedListing] = useState<Listing[]>([]);
-  const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  const seedListings = async () => {
+  const [items, setItems] = useState<Listing[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const [deleteTarget, setDeleteTarget] = useState<Listing | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [toast, setToast] = useState<Toast>(null);
+
+  const showToast = (kind: "success" | "error", text: string) =>
+    setToast({ kind, text });
+
+  const fetchListings = useCallback(async () => {
     try {
       setLoading(true);
-
-      const res = await axios.get(
-        "/api/products/seedListings"
-      );
-
-      console.log("Listings:", res.data);
-
-      setSeedListing(res.data);
-    } catch (error) {
-      console.error("Failed to fetch listings:", error);
-      setSeedListing([]);
+      setError(false);
+      const res = await axios.get(API.list);
+      const data = Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.products)
+        ? res.data.products
+        : [];
+      setItems(data);
+    } catch (err) {
+      console.error("Failed to fetch listings:", err);
+      setItems([]);
+      setError(true);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    seedListings();
   }, []);
 
-  const routeSellOrBuy = ()=>{
-        router.push("/sellOrBuy");
-    
-  }
+  useEffect(() => {
+    fetchListings();
+  }, [fetchListings]);
 
- 
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deleting) setDeleteTarget(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deleting]);
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    try {
+      setDeleting(true);
+      await axios.delete(API.remove(target.id));
+      setItems((prev) => prev.filter((x) => x.id !== target.id));
+      setDeleteTarget(null);
+      showToast("success", "Listing deleted");
+    } catch (err) {
+      console.error("Delete failed:", err);
+      showToast("error", "Couldn't delete that listing. Please try again.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const listings = useMemo(() => {
     const search = query.toLowerCase().trim();
-
-    if (!search) {
-      return seedListing;
-    }
-
-    return seedListing.filter((l) => {
-      return (
+    if (!search) return items;
+    return items.filter(
+      (l) =>
         l.name?.toLowerCase().includes(search) ||
         l.category?.toLowerCase().includes(search)
-      );
-    });
-  }, [seedListing, query]);
-
-  const totals = useMemo(() => {
-    const active = seedListing.filter((l) => {
-      if (!l.status) {
-        return true;
-      }
-
-      return l.status.toLowerCase() === "active";
-    }).length;
-
-    const views = seedListing.reduce(
-      (sum, l) => sum + (Number(l.views) || 0),
-      0
     );
-
-    return {
-      total: seedListing.length,
-      active,
-      views,
-    };
-  }, [seedListing]);
-
-
-  const getListingImage = (listing: Listing) => {
-    if (listing.image) {
-      return listing.image;
-    }
-
-    if (listing.imageUrl) {
-      return listing.imageUrl;
-    }
-
-    if (
-      listing.images &&
-      Array.isArray(listing.images) &&
-      listing.images.length > 0
-    ) {
-      return listing.images[0];
-    }
-
-    return undefined;
-  };
-
-  const formatDate = (date: string) => {
-    if (!date) return "";
-
-    const parsedDate = new Date(date);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      return "";
-    }
-
-    return parsedDate.toLocaleDateString("en-US", {
-      month: "short",
-      day: "2-digit",
-    });
-  };
+  }, [items, query]);
 
   return (
-    <div className="min-h-screen w-full bg-[#F4F3F0] text-[#0A0A0A] font-body">
-      <style>{FONT_IMPORT_STYLE}</style>
-
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 md:px-10 md:py-10">
-
-        <header className="flex flex-col gap-6 border-b border-[#0A0A0A]/15 pb-6 sm:gap-8 sm:pb-8 sm:flex-row sm:items-end sm:justify-between">
+    <div className="min-h-screen w-full bg-slate-50 text-slate-900">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-10 lg:px-8">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="font-mono text-[10px] sm:text-[11px] tracking-[0.2em] sm:tracking-[0.25em] text-[#0A0A0A]/50 mb-2">
-              SELLER STUDIO — INVENTORY LEDGER
-            </p>
-
-            <h1 className="font-display italic text-3xl sm:text-4xl md:text-5xl leading-none">
-              Found &amp; Form
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+              My listings
             </h1>
+            <p className="mt-1.5 text-sm text-slate-500 sm:text-base">
+              {loading
+                ? "Loading your products…"
+                : `${items.length} ${items.length === 1 ? "product" : "products"} listed`}
+            </p>
           </div>
-
-          <dl className="flex gap-4 sm:gap-8 font-mono overflow-x-auto">
-
-            <div className="text-right shrink-0">
-              <dt className="text-[10px] tracking-[0.14em] text-[#0A0A0A]/50">
-                LISTINGS
-              </dt>
-
-              <dd className="text-xl sm:text-2xl">
-                {String(totals.total).padStart(2, "0")}
-              </dd>
-            </div>
-
-            <div className="text-right shrink-0 border-l border-[#0A0A0A]/15 pl-4 sm:pl-8">
-              <dt className="text-[10px] tracking-[0.14em] text-[#0A0A0A]/50">
-                ACTIVE
-              </dt>
-
-              <dd className="text-xl sm:text-2xl">
-                {String(totals.active).padStart(2, "0")}
-              </dd>
-            </div>
-
-            <div className="text-right shrink-0 border-l border-[#0A0A0A]/15 pl-4 sm:pl-8">
-              <dt className="text-[10px] tracking-[0.14em] text-[#0A0A0A]/50">
-                VIEWS
-              </dt>
-
-              <dd className="text-xl sm:text-2xl">
-                {totals.views.toLocaleString()}
-              </dd>
-            </div>
-
-          </dl>
+          <button
+            onClick={() => router.push(ROUTES.create)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-700/25 transition hover:bg-blue-800 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-700/30"
+          >
+            <Plus className="size-4" strokeWidth={2.2} />
+            New listing
+          </button>
         </header>
 
-        <div className="mt-5 sm:mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-
-          <div className="flex items-center gap-2 border border-[#0A0A0A]/25 bg-white/40 px-3 py-2.5 w-full sm:max-w-sm">
+        {items.length > 0 && (
+          <div className="relative mt-6 max-w-md">
             <Search
-              className="size-4 text-[#0A0A0A]/50 shrink-0"
-              strokeWidth={1.75}
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+              strokeWidth={2}
             />
-
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search your listings"
-              className="bg-transparent outline-none text-sm placeholder:text-[#0A0A0A]/40 w-full font-body"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-700 focus:ring-4 focus:ring-blue-700/10"
             />
           </div>
+        )}
 
-          <button
-            className="flex items-center justify-center gap-1.5 bg-[#0A0A0A] text-[#F4F3F0] px-4 py-2.5 text-xs font-mono tracking-wide hover:bg-[#0A0A0A]/85 transition-colors w-full sm:w-auto"
-          onClick={routeSellOrBuy}>
-            <Plus
-              className="size-3.5"
-              strokeWidth={2}
-            />
-
-            NEW LISTING
-          </button>
-
-        </div>
-
-        <div className="mt-6 sm:mt-8">
-
+        <div className="mt-6">
           {loading ? (
-            <div className="border border-dashed border-[#0A0A0A]/25 py-16 sm:py-20 text-center px-4">
-              <p className="font-display italic text-xl">
-                Loading listings...
-              </p>
-
-              <p className="font-mono text-xs text-[#0A0A0A]/50 mt-2">
-                Fetching your inventory records.
-              </p>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <SkeletonCard key={i} />
+              ))}
+            </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+                <AlertTriangle className="size-6" strokeWidth={1.8} />
+              </div>
+              <p className="text-lg font-semibold text-slate-900">We couldn't load your listings</p>
+              <p className="mt-1 text-sm text-slate-500">Check your connection and try again.</p>
+              <button
+                onClick={fetchListings}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800"
+              >
+                <RefreshCw className="size-4" /> Try again
+              </button>
             </div>
           ) : listings.length === 0 ? (
-            <div className="border border-dashed border-[#0A0A0A]/25 py-16 sm:py-20 text-center px-4">
-
-              <ImageOff
-                className="mx-auto mb-3 size-6 text-[#0A0A0A]/30"
-                strokeWidth={1.5}
-              />
-
-              <p className="font-display italic text-xl">
-                {query
-                  ? "No listings match that search."
-                  : "No listings found."}
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                <ImageOff className="size-6" strokeWidth={1.6} />
+              </div>
+              <p className="text-lg font-semibold text-slate-900">
+                {query ? "No listings match your search" : "No listings yet"}
               </p>
-
-              <p className="font-mono text-xs text-[#0A0A0A]/50 mt-2">
+              <p className="mt-1 text-sm text-slate-500">
                 {query
-                  ? "Try a different title or category."
-                  : "Create your first listing to get started."}
+                  ? "Try a different name or category."
+                  : "Create your first listing to start selling."}
               </p>
-
+              {!query && (
+                <button
+                  onClick={() => router.push(ROUTES.create)}
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800"
+                >
+                  <Plus className="size-4" /> New listing
+                </button>
+              )}
             </div>
-
           ) : (
-
-            <div
-              className="grid gap-5 sm:gap-6"
-              style={{
-                gridTemplateColumns:
-                  "repeat(auto-fill, minmax(200px, 1fr))",
-              }}
-            >
-
-              {listings.map((l, i) => {
-
-                const image = getListingImage(l);
-
-                const stock =
-                  typeof l.stock === "number"
-                    ? l.stock
-                    : undefined;
-
-                const views =
-                  typeof l.views === "number"
-                    ? l.views
-                    : 0;
-
-                const status =
-                  l.status ||
-                  (stock === 0
-                    ? "Sold out"
-                    : "Active");
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {listings.map((l) => {
+                const stock = typeof l.stock === "number" ? l.stock : undefined;
 
                 return (
-                  <div
+                  <article
                     key={l.id}
-                    className="bg-[#F4F3F0] border border-[#0A0A0A]/15 flex flex-col group hover:border-[#0A0A0A]/40 transition-colors"
+                    className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-slate-900/10"
                   >
-
-                    <div className="relative">
-
-                      <Thumb
-                        title={l.name}
-                        image={image}
-                      />
-
-                      <span className="absolute top-3 left-3 font-mono text-[10px] bg-[#F4F3F0] border border-[#0A0A0A]/25 px-2 py-0.5 text-[#0A0A0A]/50">
-                        {String(i + 1).padStart(2, "0")}
+                    <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
+                      <ProductImage src={getListingImage(l)} alt={l.name} />
+                      <span className="absolute left-3 top-3">
                       </span>
-
-                      <span className="absolute top-3 right-3">
-                        <StampBadge status={status} />
-                      </span>
-                      <button
-                        className="absolute bottom-3 right-3 bg-[#F4F3F0] border border-[#0A0A0A]/25 p-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-                        aria-label="Listing actions"
-                      >
-                        <MoreVertical
-                          className="size-4 text-[#0A0A0A]/60"
-                          strokeWidth={1.75}
-                        />
-                      </button>
-
                     </div>
 
-                    <div className="p-4 sm:p-5 flex flex-col gap-3 flex-1">
-
+                    <div className="flex flex-1 flex-col gap-3 p-4">
                       <div>
-                        <p className="font-display text-lg sm:text-xl leading-snug">
+                        {l.category && (
+                          <span className="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                            {l.category}
+                          </span>
+                        )}
+                        <h3 className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-slate-900">
                           {l.name}
-                        </p>
-
-                        <p className="font-mono text-[11px] text-[#0A0A0A]/45 mt-1">
-                          {l.category}
-
-                          {l.createdAt && (
-                            <>
-                              {" · "}
-                              {formatDate(l.createdAt)}
-                            </>
-                          )}
-                        </p>
-
+                        </h3>
                       </div>
 
-                      <div className="mt-auto flex items-center justify-between pt-3 border-t border-[#0A0A0A]/10 font-mono">
+                      <p className="text-2xl font-bold tracking-tight text-slate-900">
+                        {formatPrice(l.price)}
+                      </p>
 
-                        <span className="text-base sm:text-lg">
-                          ₹{Number(l.price || 0).toFixed(2)}
-                        </span>
-
-                        <div className="flex items-center gap-4 text-xs text-[#0A0A0A]/50">
-
-                          {stock !== undefined && (
-                            <span className="flex items-center gap-1.5">
-                              <Package
-                                className="size-3.5"
-                                strokeWidth={1.75}
-                              />
-
-                              {stock === 0 ? "—" : stock}
-                            </span>
-                          )}
-
-
-                        </div>
-
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                        {stock !== undefined && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Package className="size-3.5" strokeWidth={1.8} />
+                            {stock === 0 ? "Out of stock" : `${stock} in stock`}
+                          </span>
+                        )}
+                        
+                        {l.createdAt && formatDate(l.createdAt) && (
+                          <span>Listed {formatDate(l.createdAt)}</span>
+                        )}
                       </div>
 
+                      <button
+                        onClick={() => setDeleteTarget(l)}
+                        className="mt-auto inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-red-500/20"
+                      >
+                        <Trash2 className="size-4" strokeWidth={1.9} />
+                        Delete
+                      </button>
                     </div>
-
-                  </div>
+                  </article>
                 );
               })}
-
             </div>
           )}
-
         </div>
-
-        <p className="font-mono text-[10px] text-[#0A0A0A]/35 tracking-[0.1em] mt-10 text-center">
-          FOUND &amp; FORM — RECORDS SINCE 2019
-        </p>
-
       </div>
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          onClick={() => !deleting && setDeleteTarget(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-title"
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                <Trash2 className="size-5" strokeWidth={1.9} />
+              </div>
+              <div className="min-w-0">
+                <h2 id="delete-title" className="text-lg font-bold text-slate-900">
+                  Delete this listing?
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                  <span className="font-semibold text-slate-800">{deleteTarget.name}</span> will be
+                  removed permanently. To change anything, delete it and create a new listing.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="h-11 rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDelete}
+                disabled={deleting}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white shadow-lg shadow-red-600/25 transition hover:bg-red-700 disabled:opacity-70"
+              >
+                {deleting ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    Deleting…
+                  </>
+                ) : (
+                  "Delete listing"
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4">
+          <div
+            role="status"
+            className={
+              "pointer-events-auto flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-xl " +
+              (toast.kind === "success" ? "bg-slate-900" : "bg-red-600")
+            }
+          >
+            {toast.kind === "success" ? (
+              <CheckCircle2 className="size-4 text-green-400" />
+            ) : (
+              <AlertTriangle className="size-4" />
+            )}
+            {toast.text}
+            <button
+              onClick={() => setToast(null)}
+              aria-label="Dismiss"
+              className="ml-1 rounded p-0.5 text-white/70 hover:text-white"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
