@@ -208,10 +208,6 @@ export default function Topbar({ user, activeRole, onRoleChange }: TopbarProps) 
                 />
               ))}
             </div>
-
-            <span className="tb-cycle tb-zap absolute -bottom-1.5 -right-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow ring-1 ring-slate-200">
-              
-            </span>
           </div>
 
           <div className="relative">

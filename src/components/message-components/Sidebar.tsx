@@ -14,6 +14,7 @@ import ThreadItem from "./ThreadItem";
 import axios from "@/lib/axios";
 import { cn, getAvatarTone, getInitials } from "@/lib/message-utils";
 import { Thread } from "@/types/inbox";
+import Image from "next/image";
 
 type FilterType = "all" | "nearby" | "new";
 
@@ -202,7 +203,16 @@ export default function Sidebar({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/20">
-              <ShoppingBag size={18} strokeWidth={2.2} />
+              <div className="flex items-center">
+                              <Image
+                                src="/logo.png"
+                                alt="SnapShop"
+                                width={160}
+                                height={55}
+                                priority
+                                className="h-10 w-auto object-contain"
+                              />
+                            </div>
             </div>
 
             <div className="min-w-0">

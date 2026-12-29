@@ -30,6 +30,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import Image from "next/image";
 
 const NAV_LINKS = ["Features", "How It Works", "Categories", "Notify"];
 
@@ -468,7 +469,16 @@ export default function SnapShopLanding() {
                 scrolled ? "shadow-blue-900/30" : "ring-1 ring-white/25"
               }`}
             >
-              <ShoppingBag className="h-[18px] w-[18px] text-white" />
+              <div className="flex items-center">
+                              <Image
+                                src="/logo.png"
+                                alt="SnapShop"
+                                width={160}
+                                height={55}
+                                priority
+                                className="h-10 w-auto object-contain"
+                              />
+                            </div>
             </span>
             <span
               className={`text-[22px] font-black tracking-[-0.04em] transition-colors duration-300 ${
@@ -655,7 +665,16 @@ export default function SnapShopLanding() {
             </button>
 
             <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1E3A8A] to-[#0A1A44] text-white shadow-lg shadow-blue-900/25">
-              <ShoppingBag className="h-5 w-5" />
+              <div className="flex items-center">
+                              <Image
+                                src="/logo.png"
+                                alt="SnapShop"
+                                width={160}
+                                height={55}
+                                priority
+                                className="h-10 w-auto object-contain"
+                              />
+                            </div>
             </div>
 
             <h2
@@ -708,7 +727,16 @@ export default function SnapShopLanding() {
                   }}
                   className="flex items-center justify-center gap-2 rounded-xl bg-blue-50 px-3 py-2.5 text-sm font-semibold text-[#0F2A6B] transition hover:bg-blue-100"
                 >
-                  <ShoppingBag className="h-4 w-4" />
+                  <div className="flex items-center">
+                                  <Image
+                                    src="/logo.png"
+                                    alt="SnapShop"
+                                    width={160}
+                                    height={55}
+                                    priority
+                                    className="h-10 w-auto object-contain"
+                                  />
+                                </div>
                   Buyer
                 </button>
                 <button
@@ -1032,7 +1060,16 @@ export default function SnapShopLanding() {
             <div>
               <div className="mb-3 flex items-center gap-2.5">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#1E3A8A] to-[#0A1A44] ring-1 ring-white/15">
-                  <ShoppingBag className="h-[18px] w-[18px] text-white" />
+                  <div className="flex items-center">
+                                  <Image
+                                    src="/logo.png"
+                                    alt="SnapShop"
+                                    width={160}
+                                    height={55}
+                                    priority
+                                    className="h-10 w-auto object-contain"
+                                  />
+                                </div>
                 </span>
                 <span className="text-[22px] font-black tracking-[-0.04em] text-white">
                   Snap<span className="text-blue-400">Shop</span>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { ArrowLeft, MessageCircle, ShoppingBag, Store, User } from "lucide-react";
+import Image from "next/image";
 
 type Props = {
   backHref?: string;
@@ -36,7 +37,16 @@ export default function ShopsHeader({
             aria-label="SnapShop home"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#1E3A8A] to-[#0A1A44] shadow-sm">
-              <ShoppingBag className="h-4 w-4 text-white" />
+              <div className="flex items-center">
+                              <Image
+                                src="/logo.png"
+                                alt="SnapShop"
+                                width={160}
+                                height={55}
+                                priority
+                                className="h-10 w-auto object-contain"
+                              />
+                            </div>
             </span>
             <span className="text-base font-black tracking-[-0.03em] text-[#050B1F]">
               Snap<span className="text-[#1E3A8A]">Shop</span>
