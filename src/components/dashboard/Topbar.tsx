@@ -14,6 +14,7 @@ import {
 import { useRouter } from "next/navigation";
 import { CSSProperties, useCallback, useEffect, useState } from "react";
 import NotificationDrawer from "../notificationDrawer";
+import Image from "next/image";
 
 type User = {
   username: string;
@@ -200,7 +201,16 @@ export default function Topbar({ user, activeRole, onRoleChange }: TopbarProps) 
             </div>
 
             <span className="tb-cycle tb-zap absolute -bottom-1.5 -right-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow ring-1 ring-slate-200">
-              <Zap className="h-3 w-3 fill-[#0F2A6B] text-[#0F2A6B]" />
+              <div className="flex items-center">
+                              <Image
+                                src="/logo.png"
+                                alt="SnapShop"
+                                width={160}
+                                height={55}
+                                priority
+                                className="h-10 w-auto object-contain"
+                              />
+                            </div>
             </span>
           </div>
 
