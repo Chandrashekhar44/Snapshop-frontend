@@ -1,900 +1,496 @@
-"use client"
-import { getToken } from "firebase/messaging";
-import axios from "../../../lib/axios";
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { getFirebaseMessaging } from "@/firebase/firebase";
+"use client";
+
+import { FormEvent, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle, ArrowLeft, BellRing, CheckCircle2, Clock, Loader2, MapPin, MessageCircle,
+  Package, Radar, Search, Sparkles, Store, User, X,
+} from "lucide-react";
+import axios from "@/lib/axios";
+import { formatDistance, formatPrice, sizedImage } from "@/types/shop";
+
 type Product = {
   id: number;
   name: string;
   category: string;
   price: number;
-  images:string;
+  images: string[] | string;
+  sellerId?: number;
   distance_meters?: number;
   relevance?: number;
 };
 
+type DemandInfo = {
+  requestId: number;
+  productName: string;
+  category: string;
+  radiusKm: number;
+  message: string;
+  sentAt: string;
+};
 
-const TRENDING = ["shoes", "headphones", "coffee", "jacket", "backpack", "yoga"];
+type Sort = "relevance" | "distance" | "price-asc" | "price-desc";
+
+const TRENDING = ["shoes", "headphones", "coffee", "jacket", "backpack", "watch"];
+
+const CATEGORIES = [
+  "ALL",
+  "electronics",
+  "fashion",
+  "books",
+  "sports",
+  "grocery",
+  "food",
+  "beauty",
+  "health",
+  "home",
+  "kitchen",
+  "toys",
+  "automotive",
+  "mobile",
+  "computers",
+  "jewelry",
+  "footwear",
+  "stationery",
+  "pet",
+  "hardware",
+  "gifts",
+  "musical",
+  "agriculture",
+  "other",
+];
+
+const HOW_IT_WORKS = [
+  { icon: Radar, title: "Searches within 5 km", desc: "First we check if any nearby shop already has this product listed." },
+  { icon: BellRing, title: "Alerts nearby sellers", desc: "If it's not found, we automatically notify local sellers in that area." },
+  { icon: MessageCircle, title: "Get notified on reply", desc: "When a seller responds or accepts, you'll receive an instant notification." },
+];
+
+const card = "rounded-3xl bg-white ring-1 ring-slate-200";
+const primary = "rp-press inline-flex items-center justify-center gap-2 rounded-full bg-[#0A1A44] px-5 py-3 text-sm font-bold text-white hover:bg-black disabled:opacity-50";
+const secondary = "rp-press inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold ring-1 ring-slate-200 hover:bg-blue-50";
+
+const delay = (i: number) => ({ animationDelay: `${i * 80}ms` });
+
+function getFirstImage(images: string[] | string | undefined): string {
+  if (Array.isArray(images)) return images[0] || "";
+  return typeof images === "string" ? images : "";
+}
 
 function highlight(text: string, query: string) {
-  if (!query.trim()) return text;
-  const idx = text.toLowerCase().indexOf(query.toLowerCase());
-  if (idx === -1) return text;
+  const q = query.trim();
+  const idx = text.toLowerCase().indexOf(q.toLowerCase());
+  if (!q || idx === -1) return text;
   return (
     <>
       {text.slice(0, idx)}
-      <span className="text-slate-700 font-semibold">{text.slice(idx, idx + query.length)}</span>
-      {text.slice(idx + query.length)}
+      <span className="rounded bg-blue-100 px-0.5">{text.slice(idx, idx + q.length)}</span>
+      {text.slice(idx + q.length)}
     </>
   );
 }
 
-function formatDistance(meters?: number) {
-  if (meters == null) return null;
-  if (meters < 1000) return `${Math.round(meters)} m away`;
-  return `${(meters / 1000).toFixed(1)} km away`;
-}
-
-
-type Particle = {
-  angle: number;
-  dist: number;
-  traveled: number;
-  size: number;
-  maxSize: number;
-  life: number;
-  drift: number;
-  alphaPeak: number;
-};
-
-type SmokeCallbacks = { onCovered: () => void; onDone: () => void };
-export type SmokeHandle = { trigger: (origin: { x: number; y: number }, cb: SmokeCallbacks) => void };
-
-const COVER_MS = 750;
-const HOLD_MS = 120;
-const DISSOLVE_MS = 950;
-const CATEGORIES = [
-  "All Categories",
-  "Electronics",
-  "Fashion",
-  "Home & Kitchen",
-  "Beauty & Personal Care",
-  "Sports & Fitness",
-  "Books",
-  "Toys & Games",
-  "Jewellery",
-  "Automotive",
-  "Grocery",
-  "Mobiles",
-  "Computers",
-  "Furniture",
-  "Collectibles",
-];
-
-const SmokeCanvas = forwardRef<SmokeHandle>((_props, ref) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [visible, setVisible] = useState(false);
-  const particles = useRef<Particle[]>([]);
-  const origin = useRef({ x: 0, y: 0 });
-  const callbacks = useRef<SmokeCallbacks | null>(null);
-  const startTime = useRef(0);
-  const coveredFired = useRef(false);
-  const rafId = useRef<number | null>(null);
-
-  useImperativeHandle(ref, () => ({
-    trigger(pt, cb) {
-      const reduced =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      if (reduced) {
-        cb.onCovered();
-        cb.onDone();
-        return;
-      }
-      origin.current = pt;
-      callbacks.current = cb;
-      coveredFired.current = false;
-      particles.current = [];
-      startTime.current = performance.now();
-      setVisible(true);
-    },
-  }));
-
-  useEffect(() => {
-    if (!visible) return;
-    const canvas = canvasRef.current!;
-    const ctx = canvas.getContext("2d")!;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    function resize() {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      canvas.width = vw * dpr;
-      canvas.height = vh * dpr;
-      canvas.style.width = vw + "px";
-      canvas.style.height = vh + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    resize();
-    window.addEventListener("resize", resize);
-
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const maxDist =
-      Math.hypot(
-        Math.max(origin.current.x, vw - origin.current.x),
-        Math.max(origin.current.y, vh - origin.current.y)
-      ) * 1.1;
-
-    function loop(now: number) {
-      const elapsed = now - startTime.current;
-      ctx.clearRect(0, 0, vw, vh);
-
-      if (elapsed < COVER_MS) {
-        for (let i = 0; i < 6; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          particles.current.push({
-            angle,
-            dist: maxDist * (0.55 + Math.random() * 0.55),
-            traveled: 0,
-            size: 18 + Math.random() * 30,
-            maxSize: 110 + Math.random() * 170,
-            life: 0,
-            drift: (Math.random() - 0.5) * 1.4,
-            alphaPeak: 0.28 + Math.random() * 0.24,
-          });
-        }
-      }
-
-      for (const p of particles.current) {
-        p.life += 16;
-        const progress = Math.min(p.traveled / p.dist, 1);
-        const speed = (p.dist / COVER_MS) * 16 * (1 - progress * 0.35);
-        p.traveled += speed;
-        p.angle += p.drift * 0.012 + Math.sin(p.life * 0.002) * 0.01;
-
-        const x = origin.current.x + Math.cos(p.angle) * p.traveled;
-        const y = origin.current.y + Math.sin(p.angle) * p.traveled;
-        const size = Math.min(p.size + p.life * 0.09, p.maxSize);
-
-        let alpha: number;
-        if (elapsed < COVER_MS) {
-          alpha = Math.min(p.life / 260, 1) * p.alphaPeak;
-        } else {
-          const t = (elapsed - COVER_MS - HOLD_MS) / DISSOLVE_MS;
-          alpha = Math.max(0, 1 - t) * p.alphaPeak;
-        }
-
-        const grad = ctx.createRadialGradient(x, y, 0, x, y, size);
-        grad.addColorStop(0, `hsla(0, 0%, 55%, ${alpha})`);
-        grad.addColorStop(1, `hsla(0, 0%, 40%, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(x, y, size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      if (!coveredFired.current && elapsed >= COVER_MS) {
-        coveredFired.current = true;
-        callbacks.current?.onCovered();
-      }
-
-      if (elapsed >= COVER_MS + HOLD_MS + DISSOLVE_MS + 150) {
-        callbacks.current?.onDone();
-        window.removeEventListener("resize", resize);
-        setVisible(false);
-        return;
-      }
-      rafId.current = requestAnimationFrame(loop);
-    }
-
-    rafId.current = requestAnimationFrame(loop);
-    return () => {
-      if (rafId.current) cancelAnimationFrame(rafId.current);
-      window.removeEventListener("resize", resize);
-    };
-  }, [visible]);
-
-  if (!visible) return null;
-  return (
-    <canvas
-      ref={canvasRef}
-      className="fixed inset-0 z-50 pointer-events-none"
-      style={{ filter: "blur(7px) saturate(105%)" }}
-    />
-  );
-});
-SmokeCanvas.displayName = "SmokeCanvas";
-
-export default function LandingSearchPreview() {
-  const [view, setView] = useState<"landing" | "search">("landing");
-  const smokeRef = useRef<SmokeHandle>(null);
-  const searchBtnRef = useRef<HTMLButtonElement>(null);
-  const backBtnRef = useRef<HTMLButtonElement>(null);
-
-  function goTo(target: "landing" | "search", el: HTMLElement | null) {
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    smokeRef.current?.trigger(origin, {
-      onCovered: () => setView(target),
-      onDone: () => {},
-    });
-  }
+export default function RequestProductPage() {
+  const router = useRouter();
 
   const [query, setQuery] = useState("");
-  const [category,setCategory] = useState("All Categories");
-  const [isOpen, setIsOpen] = useState(false);
-  const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
-  const [sortBy, setSortBy] = useState<"relevance" | "distance" | "price-asc" | "price-desc">("relevance");
-  const [history, setHistory] = useState<string[]>([]); 
-
+  const [lastQuery, setLastQuery] = useState("");
+  const [category, setCategory] = useState("All Categories");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [sortBy, setSortBy] = useState<Sort>("relevance");
+  const [history, setHistory] = useState<string[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [rawResults, setRawResults] = useState<Product[]>([]);
+  const [demandInfo, setDemandInfo] = useState<DemandInfo | null>(null);
+  const [recentRequests, setRecentRequests] = useState<DemandInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  async function performSearch(term: string) {
-  if (!term.trim()) {
-    setRawResults([]);
-    setHasSearched(false);
-    return;
-  }
+  async function performSearch(term: string, chosenCategory = category) {
+    const trimmed = term.trim();
+    if (!trimmed || loading) return;
 
-  try {
+    setShowSuggestions(false);
     setLoading(true);
+    setError(null);
+    setDemandInfo(null);
+    setSelected(new Set());
+    setLastQuery(trimmed);
+    setQuery(trimmed);
+    setHistory((prev) => [trimmed, ...prev.filter((t) => t !== trimmed)].slice(0, 6));
 
-    const response = await axios.get(
-      "/api/products/request-order",
-      {
-        params: {
-          query: term,
-          category: category,
-        },
+    try {
+      const { data } = await axios.get("/api/products/request-order", {
+        params: { query: trimmed, category: chosenCategory },
         withCredentials: true,
+      });
+      setHasSearched(true);
+
+      if (data?.source === "seller-demand") {
+        const info: DemandInfo = {
+          requestId: Number(data.requestId) || 0,
+          productName: data.productName || trimmed,
+          category: data.category || chosenCategory,
+          radiusKm: Number(data.radiusKm) || 5,
+          message: data.message || "No matching product found locally. Nearby sellers have been notified.",
+          sentAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        };
+        setRawResults([]);
+        setDemandInfo(info);
+        setRecentRequests((prev) => [info, ...prev].slice(0, 5));
+        return;
       }
-    );
 
-
- console.log("SEARCH RESPONSE:", response.data);
-
-const products = Array.isArray(response.data)
-  ? response.data
-  : response.data.results || [];
-
-console.log("P", products);
-
-setRawResults(products);
-    console.log("rawresults",rawResults)
-    setHasSearched(true);
-
-
-  } catch (error) {
-
-    console.error(
-      "SEARCH ERROR:",
-      error
-    );
-
-    setRawResults([]);
-    setHasSearched(true);
-
-
-  } finally {
-
-    setLoading(false);
-
-  }
-}
-
- 
-
-  function runSearch(term: string) {
-    setIsOpen(false);
-    setHistory((prev) => [term, ...prev.filter((t) => t !== term)].slice(0, 6));
-    performSearch(term);
+      const list = Array.isArray(data) ? data : data?.results ?? data?.products;
+      setRawResults(Array.isArray(list) ? list : []);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "We couldn't complete your request right now. Please try again.");
+      setRawResults([]);
+      setHasSearched(true);
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function toggleCategory(cat: string) {
-    setSelectedCategories((prev) => {
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    performSearch(query);
+  };
+
+  const toggleCategory = (cat: string) =>
+    setSelected((prev) => {
       const next = new Set(prev);
       next.has(cat) ? next.delete(cat) : next.add(cat);
       return next;
     });
-  }
 
-  const searchHandler = async () => {
-
-  try {
-
-    console.log("button clicked");
-
-
-    const res = await axios.get(
-      "/api/products/request-order",
-      {
-        params:{
-          query,
-          category
-        },
-        withCredentials:true
-      }
-    );
-
-
-    console.log(
-      "SEARCH RESULT:",
-      res.data
-    );
-
-
-    const products = Array.isArray(res.data)
-      ? res.data
-      : res.data.products ||
-        res.data.data ||
-        [];
-
-
-    setRawResults(products);
-    setHasSearched(true);
-
-
-  } catch(error){
-
-    console.error(
-      "Search failed:",
-      error
-    );
-
+  const clearSearch = () => {
+    setQuery("");
+    setLastQuery("");
     setRawResults([]);
+    setDemandInfo(null);
+    setError(null);
+    setHasSearched(false);
+    setSelected(new Set());
+  };
 
-  }
-
-};
-  const categories = useMemo(
+  const availableCategories = useMemo(
     () => Array.from(new Set(rawResults.map((p) => p.category))).sort(),
     [rawResults]
   );
 
   const results = useMemo(() => {
+    const list = rawResults.filter((p) => !selected.size || selected.has(p.category));
+    return list.sort((a, b) => {
+      if (sortBy === "price-asc") return a.price - b.price;
+      if (sortBy === "price-desc") return b.price - a.price;
+      if (sortBy === "distance") return (a.distance_meters ?? Infinity) - (b.distance_meters ?? Infinity);
+      return (b.relevance ?? 0) - (a.relevance ?? 0);
+    });
+  }, [rawResults, selected, sortBy]);
 
-  let list: Product[] = Array.isArray(rawResults)
-    ? rawResults
-    : [];
-
-
-  if(selectedCategories.size > 0){
-
-    list = list.filter(
-      (p)=>selectedCategories.has(p.category)
-    );
-
-  }
-
-
-  const sorted = [...list];
-
-
-  if(sortBy === "price-asc"){
-
-    sorted.sort(
-      (a,b)=>a.price-b.price
-    );
-
-  }
-
-
-  if(sortBy === "price-desc"){
-
-    sorted.sort(
-      (a,b)=>b.price-a.price
-    );
-
-  }
-
-
-  if(sortBy === "distance"){
-
-    sorted.sort(
-      (a,b)=>
-        (a.distance_meters ?? Infinity) -
-        (b.distance_meters ?? Infinity)
-    );
-
-  }
-
-
-  if(sortBy === "relevance"){
-
-    sorted.sort(
-      (a,b)=>
-        (b.relevance ?? 0) -
-        (a.relevance ?? 0)
-    );
-
-  }
-
-
-  return sorted;
-
-
-},[
-  rawResults,
-  selectedCategories,
-  sortBy
-]);
-
-  function clearSearch() {
-    setQuery("");
-    setIsOpen(false);
-    setRawResults([]);
-    setHasSearched(false);
-    setSelectedCategories(new Set());
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && query.trim()) {
-      e.preventDefault();
-      runSearch(query.trim());
-    } else if (e.key === "Escape") {
-      setIsOpen(false);
-    }
-  }
-
-  const showBrowsePrompt = !hasSearched && !loading;
-
-
-
-
-
-
- return (
-  <div className="relative min-h-screen overflow-hidden bg-white">
-
-    {view === "landing" && (
-      <div className="min-h-screen flex flex-col items-center justify-center px-6">
-
-        <h1 className="text-4xl font-semibold text-slate-900 tracking-tight mb-3">
-          Welcome
-        </h1>
-
-        <p className="text-slate-500 mb-10 text-center max-w-sm">
-          Everything you need, one search away.
-        </p>
-
-
+  const chips = (terms: string[], trending = false) => (
+    <div className="flex flex-wrap justify-center gap-2">
+      {terms.map((term, i) => (
         <button
-          ref={searchBtnRef}
-          onClick={() => goTo("search", searchBtnRef.current)}
-          className="
-            flex items-center gap-2
-            rounded-full
-            bg-slate-800
-            px-6
-            py-3
-            text-white
-            font-medium
-            hover:bg-slate-900
-            active:scale-95
-            transition-all
-          "
+          key={term}
+          type="button"
+          style={delay(i)}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => performSearch(term)}
+          className="rp-rise rp-press inline-flex items-center gap-1 rounded-full bg-blue-50 px-4 py-2 text-xs font-semibold capitalize text-[#0A1A44] hover:bg-[#0A1A44] hover:text-white"
         >
-
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-5 w-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M21 21l-4.35-4.35m0 0a7 7 0 10-9.9-9.9 7 7 0 009.9 9.9z"
-            />
-          </svg>
-
-          Search
-
+          {trending && <Sparkles className="h-3 w-3" />}
+          {term}
         </button>
+      ))}
+    </div>
+  );
 
-      </div>
-    )}
+  return (
+    <div className="rp min-h-screen overflow-x-hidden bg-[#f4f8ff] text-black">
+      <style>{`
+        @keyframes rp-rise { from { opacity: 0; transform: translateY(18px) scale(.98) } to { opacity: 1; transform: none } }
+        @keyframes rp-ring { from { opacity: .7; transform: scale(.2) } to { opacity: 0; transform: scale(1) } }
+        @keyframes rp-sweep { to { transform: rotate(360deg) } }
+        @keyframes rp-float { 50% { transform: translateY(-6px) } }
+        .rp-rise { animation: rp-rise .55s cubic-bezier(.22,1,.36,1) both }
+        .rp-ring { animation: rp-ring 4s ease-out infinite both }
+        .rp-sweep { animation: rp-sweep 6s linear infinite }
+        .rp-float { animation: rp-float 3.5s ease-in-out infinite }
+        .rp-press { transition: transform .2s, background-color .2s, color .2s }
+        .rp-press:hover { transform: translateY(-2px) }
+        .rp-press:active { transform: scale(.96) }
+        @media (prefers-reduced-motion: reduce) { .rp * { animation: none !important; transition: none !important } }
+      `}</style>
 
-
-
-    {view === "search" && (
-
-      <div className="min-h-screen text-slate-900 px-6 py-30">
-
-
-        <button
-          ref={backBtnRef}
-          onClick={() => goTo("landing", backBtnRef.current)}
-          className="
-            absolute
-            top-6
-            left-6
-            flex
-            items-center
-            gap-2
-            rounded-full
-            bg-slate-900
-            px-4
-            py-2
-            text-sm
-            text-white
-            font-medium
-            hover:bg-slate-800
-            active:scale-95
-            transition-all
-          "
-        >
-
-          ← Back
-
-        </button>
-
-
-
-        <div className="max-w-5xl mx-auto flex gap-3">
-
-
-
-          <div className="relative flex-1">
-
-            <input
-              type="text"
-              value={query}
-              onChange={(e)=>{
-                setQuery(e.target.value);
-                setIsOpen(true);
-              }}
-              onFocus={()=>setIsOpen(true)}
-              onKeyDown={handleKeyDown}
-              placeholder="Search products..."
-              autoFocus
-              className="
-                w-full
-                rounded-lg
-                border
-                border-slate-300
-                bg-white
-                px-4
-                py-3
-                pr-10
-                outline-none
-                focus:border-slate-500
-                focus:ring-1
-                focus:ring-slate-300
-              "
-            />
-
-
-            {query && (
-
-              <button
-                onClick={clearSearch}
-                className="
-                  absolute
-                  right-3
-                  top-1/2
-                  -translate-y-1/2
-                  text-slate-400
-                "
-              >
-                ✕
-              </button>
-
-            )}
-
-
-
-            {isOpen && !query.trim() &&
-            (history.length > 0 || TRENDING.length > 0) && (
-
-              <div
-                className="
-                  absolute
-                  z-20
-                  mt-2
-                  w-full
-                  rounded-lg
-                  border
-                  bg-white
-                  shadow-lg
-                  p-4
-                "
-              >
-
-
-                {history.length > 0 && (
-
-                  <div>
-
-                    <p className="text-xs text-slate-400 uppercase mb-2">
-                      Recent
-                    </p>
-
-
-                    <div className="flex flex-wrap gap-2">
-
-                      {history.map(term=>(
-
-                        <button
-                          key={term}
-                          onMouseDown={(e)=>e.preventDefault()}
-                          onClick={()=>runSearch(term)}
-                          className="
-                            px-3
-                            py-1.5
-                            rounded-full
-                            text-xs
-                            bg-slate-100
-                          "
-                        >
-                          {term}
-                        </button>
-
-                      ))}
-
-                    </div>
-
-                  </div>
-
-                )}
-
-
-
-                <div className="mt-4">
-
-                  <p className="text-xs text-slate-400 uppercase mb-2">
-                    Trending
-                  </p>
-
-
-                  <div className="flex flex-wrap gap-2">
-
-                    {TRENDING.map(term=>(
-
-                      <button
-                        key={term}
-                        onMouseDown={(e)=>e.preventDefault()}
-                        onClick={()=>runSearch(term)}
-                        className="
-                          px-3
-                          py-1.5
-                          rounded-full
-                          text-xs
-                          bg-slate-100
-                        "
-                      >
-                        {term}
-                      </button>
-
-                    ))}
-
-                  </div>
-
-
-                </div>
-
-
-              </div>
-
-            )}
-
-
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => router.push("/dashboard")} aria-label="Dashboard" className={`${secondary} !px-3 !py-2`}>
+              <ArrowLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">Dashboard</span>
+            </button>
+            <span className="text-sm font-extrabold">Request Product</span>
           </div>
-
-
-
-
-
-
-          <div className="relative w-56">
-
-            <select
-              value={category}
-              onChange={(e)=>setCategory(e.target.value)}
-              className="
-                w-full
-                rounded-lg
-                border
-                border-slate-300
-                bg-white
-                px-4
-                py-3
-                outline-none
-              "
-            >
-
-              {CATEGORIES.map(item=>(
-
-                <option key={item}>
-                  {item}
-                </option>
-
-              ))}
-
-            </select>
-
-
+          <div className="flex gap-2">
+            <button type="button" onClick={() => router.push("/shops")} aria-label="Nearby Shops" className={`${secondary} !px-3 !py-2`}>
+              <Store className="h-4 w-4" />
+              <span className="hidden sm:inline">Nearby Shops</span>
+            </button>
+            <button type="button" onClick={() => router.push("/inbox")} aria-label="Messages" className={`${secondary} !px-3 !py-2`}>
+              <MessageCircle className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => router.push("/profileSettings")} aria-label="Profile settings" className={`${primary} !px-3 !py-2`}>
+              <User className="h-4 w-4" />
+            </button>
           </div>
+        </div>
+      </header>
 
-
-
-
-
-          {/* SEARCH BUTTON */}
-
-          <button
-            onClick={()=>query.trim() && runSearch(query)}
-            disabled={!query.trim()}
-            className="
-              rounded-lg
-              bg-slate-800
-              px-6
-              text-white
-              font-medium
-              disabled:opacity-40
-            "
-          >
-
-            Search
-
-          </button>
-
-
-
+      {/* Hero with animated radar */}
+      <section className="relative px-4 pb-10 pt-12 text-center sm:pt-20">
+        <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-24">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="rp-ring absolute inset-0 rounded-full border-2 border-blue-300" style={{ animationDelay: `${i}s` }} />
+          ))}
+          <span className="rp-sweep absolute inset-0 rounded-full" style={{ background: "conic-gradient(rgba(59,130,246,.18), transparent 70deg, transparent)" }} />
         </div>
 
-
-
-
-
-        {showBrowsePrompt ? (
-
-          <p className="text-center text-slate-400 text-sm mt-16">
-            Search for a product to start browsing.
+        <div className="relative z-20 mx-auto max-w-3xl">
+          <p className="rp-rise rp-float inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A1A44] ring-1 ring-blue-200">
+            <BellRing className="h-3.5 w-3.5" /> Smart Request · Notifies nearby sellers if unavailable
+          </p>
+          <h1 className="rp-rise mt-5 text-4xl font-black tracking-tight text-[#0A1A44] sm:text-6xl" style={delay(1)}>
+            Request what you need nearby
+          </h1>
+          <p className="rp-rise mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-700 sm:text-base" style={delay(2)}>
+            We search local shops within <strong>5 km</strong> first. If no one has it listed yet, we
+            automatically send a notification to nearby sellers — and alert you the moment someone responds.
           </p>
 
-
-        ) : (
-
-
-          <div
-            className="
-              w-full
-              max-w-4xl
-              mx-auto
-              mt-6
-              grid
-              grid-cols-1
-              sm:grid-cols-2
-              lg:grid-cols-3
-              gap-4
-            "
-          >
-
-
-            {loading && Array.from({length:6}).map((_,i)=>(
-
-              <div
-                key={i}
-                className="
-                  rounded-lg
-                  border
-                  p-4
-                  animate-pulse
-                "
-              >
-
-                <div className="h-32 bg-slate-100 rounded mb-3"/>
-
-                <div className="h-4 bg-slate-100 rounded"/>
-
-              </div>
-
-            ))}
-
-
-
-
-
-            {!loading && results.map((p)=>(
-
-              <div
-                key={p.id}
-                className="
-                  rounded-lg
-                  border
-                  p-4
-                  hover:border-slate-400
-                "
-              >
-
-
-                <div className="h-40 bg-slate-100 rounded mb-3 overflow-hidden">
-
-                  {p.images && (
-
-                    <img
-                      src={p.images}
-                      alt={p.name}
-                      className="
-                        w-full
-                        h-full
-                        object-cover
-                      "
-                    />
-
+          <form onSubmit={handleSubmit} className="relative z-20 mt-8 flex flex-col gap-2 rounded-3xl bg-white p-2 shadow-2xl shadow-blue-900/15 ring-1 ring-blue-100 focus-within:ring-2 focus-within:ring-[#0A1A44] sm:flex-row sm:items-center sm:rounded-full">
+            <div className="relative flex flex-1 items-center">
+              <Search className="pointer-events-none absolute left-4 h-4 w-4 text-slate-400" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => setShowSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                placeholder="What product are you looking for? (e.g. Nike Air Max, USB-C hub)"
+                aria-label="Product to search or request"
+                autoFocus
+                className="h-12 w-full min-w-0 bg-transparent pl-11 pr-9 text-base outline-none sm:text-sm"
+              />
+              {query && (
+                <button type="button" onClick={clearSearch} aria-label="Clear search" className="absolute right-2 p-1 text-slate-500">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+              {showSuggestions && !query.trim() && (
+                <div className={`${card} rp-rise absolute inset-x-0 top-full z-30 mt-4 space-y-3 p-4 shadow-xl`}>
+                  {history.length > 0 && (
+                    <>
+                      <p className="text-xs font-bold text-slate-500">Recent requests</p>
+                      {chips(history)}
+                    </>
                   )}
-
+                  <p className="text-xs font-bold text-slate-500">Trending nearby</p>
+                  {chips(TRENDING, true)}
                 </div>
+              )}
+            </div>
+            <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" className="h-12 rounded-full bg-blue-50 px-4 text-sm font-semibold outline-none sm:w-48">
+              {CATEGORIES.map((item) => <option key={item}>{item}</option>)}
+            </select>
+            <button type="submit" disabled={loading || !query.trim()} className={`${primary} h-12 shrink-0`}>
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+              {loading ? "Checking..." : "Search & Request"}
+            </button>
+          </form>
+        </div>
 
-
-
-                <p className="text-xs text-slate-400 uppercase">
-                  {p.category}
-                </p>
-
-
-                <h3 className="font-medium mt-1">
-                  {highlight(p.name,query)}
-                </h3>
-
-
-
-                <div className="flex justify-between mt-2 text-sm">
-
-                  <span>
-                    ${p.price}
-                  </span>
-
-
-                  {formatDistance(p.distance_meters) && (
-
-                    <span className="text-slate-400">
-                      {formatDistance(p.distance_meters)}
-                    </span>
-
-                  )}
-
-                </div>
-
-
+        <div className="relative mx-auto mt-10 grid max-w-4xl gap-3 text-left sm:grid-cols-3">
+          {HOW_IT_WORKS.map(({ icon: Icon, title, desc }, i) => (
+            <div key={title} style={delay(i + 3)} className="rp-rise">
+              <div className={`${card} rp-press group h-full p-5`}>
+                <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0A1A44] text-white transition-transform group-hover:rotate-12">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <p className="text-sm font-bold">{i + 1}. {title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">{desc}</p>
               </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
-            ))}
-
-
-
-            {!loading &&
-             hasSearched &&
-             results.length===0 && (
-
-              <p className="col-span-full text-center text-slate-400">
-                No products matched. Try another term.
-              </p>
-
-            )}
-
-
+      <main className="mx-auto max-w-6xl space-y-6 px-4 pb-12" aria-live="polite">
+        {loading && (
+          <div className={`${card} rp-rise flex flex-col items-center gap-3 p-10 text-center`}>
+            <span className="relative flex h-24 w-24 items-center justify-center rounded-full bg-blue-50">
+              <span className="absolute inset-0 animate-ping rounded-full bg-blue-200" />
+              <Radar className="rp-sweep relative h-10 w-10 text-[#0A1A44]" />
+            </span>
+            <p className="font-bold">Searching nearby shops for &ldquo;{lastQuery}&rdquo;...</p>
+            <p className="text-xs text-slate-600">
+              Checking listings within 5 km. If unavailable, nearby sellers will be notified automatically.
+            </p>
           </div>
-
-
         )}
 
+        {!loading && error && (
+          <div className={`${card} rp-rise flex flex-col items-center px-6 py-12 text-center`}>
+            <AlertCircle className="h-10 w-10 text-rose-600" />
+            <h2 className="mt-3 text-lg font-extrabold">Could not complete your request</h2>
+            <p className="mt-1 max-w-md text-sm text-slate-600">{error}</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <button type="button" onClick={() => performSearch(lastQuery || query)} className={primary}>Try again</button>
+              <button type="button" onClick={() => router.push("/shops")} className={secondary}>Browse nearby shops</button>
+            </div>
+          </div>
+        )}
 
-      </div>
+        {!loading && !error && demandInfo && (
+          <div className={`${card} rp-rise overflow-hidden`}>
+            <div className="bg-[#0A1A44] px-6 py-8 text-center text-white">
+              <span className="relative mx-auto flex h-20 w-20 items-center justify-center">
+                {[0, 1].map((i) => (
+                  <span key={i} className="rp-ring absolute -inset-6 rounded-full border-2 border-blue-200" style={{ animationDelay: `${i * 2}s` }} />
+                ))}
+                <BellRing className="rp-float h-9 w-9" />
+              </span>
+              <h2 className="mt-4 text-xl font-black sm:text-2xl">Notifications sent to nearby sellers!</h2>
+              <p className="mt-1 text-sm text-blue-100">{demandInfo.message}</p>
+              <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#0A1A44]">
+                <CheckCircle2 className="h-4 w-4" /> Live request active
+                {demandInfo.requestId > 0 && <span>#REQ-{demandInfo.requestId}</span>}
+              </p>
+            </div>
+            <div className="space-y-5 p-6">
+              <div className="grid gap-3 sm:grid-cols-3">
+                {[
+                  ["Requested item", demandInfo.productName],
+                  ["Category notified", demandInfo.category],
+                  ["Search radius", `Within ${demandInfo.radiusKm} km`],
+                ].map(([label, value], i) => (
+                  <div key={label} style={delay(i + 2)} className="rp-rise rounded-2xl bg-blue-50 p-4">
+                    <p className="text-xs text-slate-600">{label}</p>
+                    <p className="mt-1 truncate text-sm font-extrabold">{value}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="text-sm">
+                <p className="font-bold">What happens next?</p>
+                <p className="mt-1 text-slate-600">
+                  Nearby sellers matching your request have been alerted. <strong>As soon as any seller responds</strong>,
+                  you&apos;ll get a notification right in your notification bell on the dashboard and can chat with them in your inbox.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" onClick={() => router.push("/dashboard")} className={primary}>
+                  <BellRing className="h-4 w-4" /> Go to Dashboard
+                </button>
+                <button type="button" onClick={() => router.push("/shops")} className={secondary}>
+                  <Store className="h-4 w-4" /> Explore Nearby Shops
+                </button>
+                <button type="button" onClick={() => router.push(`/productSearch?search=${encodeURIComponent(demandInfo.productName)}`)} className={secondary}>
+                  <Search className="h-4 w-4" /> Try regular search (all areas)
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
-    )}
+        {!loading && !error && !demandInfo && hasSearched && rawResults.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold">
+                  Found {results.length} matching {results.length === 1 ? "item" : "items"} within 5 km
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Available nearby for &ldquo;{lastQuery}&rdquo; — click any item to view details or visit the shop.
+                </p>
+              </div>
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as Sort)} aria-label="Sort results" className="rounded-full bg-white px-4 py-2 text-xs font-semibold ring-1 ring-slate-200">
+                <option value="relevance">Most relevant</option>
+                <option value="distance">Nearest first</option>
+                <option value="price-asc">Price: low to high</option>
+                <option value="price-desc">Price: high to low</option>
+              </select>
+            </div>
+            {availableCategories.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto py-1">
+                {availableCategories.map((cat) => (
+                  <button key={cat} type="button" aria-pressed={selected.has(cat)} onClick={() => toggleCategory(cat)} className={`rp-press shrink-0 rounded-full px-4 py-2 text-xs font-semibold ${selected.has(cat) ? "bg-[#0A1A44] text-white" : "bg-white ring-1 ring-slate-200"}`}>
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {results.map((p, i) => {
+                const imgUrl = getFirstImage(p.images);
+                const distance = formatDistance(p.distance_meters);
+                return (
+                  <div key={p.id} className="rp-rise" style={delay(Math.min(i, 8))}>
+                    <button type="button" onClick={() => router.push(`/product/${p.id}`)} className={`${card} rp-press group flex h-full w-full flex-col overflow-hidden text-left hover:shadow-xl`}>
+                      <div className="relative aspect-square w-full overflow-hidden bg-blue-50">
+                        {imgUrl ? (
+                          <img src={sizedImage(imgUrl, 700)} alt={p.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+                        ) : (
+                          <Package className="absolute inset-0 m-auto h-10 w-10 text-slate-300" />
+                        )}
+                        {distance && (
+                          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[11px] font-bold">
+                            <MapPin className="h-3 w-3" /> {distance}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-1 flex-col p-3">
+                        <p className="text-xs text-[#1E3A8A]">{p.category}</p>
+                        <h3 className="mt-1 line-clamp-2 text-sm font-bold">{highlight(p.name, lastQuery)}</h3>
+                        <p className="mt-auto pt-2 text-lg font-black">{formatPrice(p.price)}</p>
+                      </div>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
+        {!loading && !hasSearched && (
+          <div className={`${card} p-6 text-center sm:p-10`}>
+            <h2 className="text-lg font-extrabold">Popular local requests</h2>
+            <p className="mx-auto mb-5 mt-1 max-w-md text-sm text-slate-600">
+              Tap a quick suggestion or type anything above to check nearby shops — and automatically
+              alert sellers if it isn&apos;t listed yet.
+            </p>
+            {chips(TRENDING, true)}
+          </div>
+        )}
 
-    <SmokeCanvas ref={smokeRef}/>
-
-
-  </div>
-);
+        {recentRequests.length > 0 && !loading && (
+          <div className={`${card} space-y-2 p-5`}>
+            <h3 className="text-sm font-extrabold">Requests sent in this session</h3>
+            <p className="text-xs text-slate-600">You&apos;ll be notified when a seller replies</p>
+            {recentRequests.map((req, i) => (
+              <div key={`${req.requestId}-${req.sentAt}-${i}`} style={delay(i)} className="rp-rise flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-blue-50 px-4 py-3 text-xs">
+                <span className="font-bold">
+                  {req.productName} <span className="font-normal text-slate-600">{req.category}</span>
+                  {req.requestId > 0 && <span className="ml-2 text-[#1E3A8A]">#REQ-{req.requestId}</span>}
+                </span>
+                <span className="inline-flex items-center gap-1 text-slate-600">
+                  <Clock className="h-3 w-3" /> Sent at {req.sentAt}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
 }
