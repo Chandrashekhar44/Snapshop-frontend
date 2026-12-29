@@ -2,27 +2,25 @@
 
 import { io, Socket } from "socket.io-client";
 
-export const socket: Socket = io(
-  process.env.NEXT_PUBLIC_API_URL!,
-  {
-    autoConnect: false,
-    withCredentials: true,
-    transports: ["polling", "websocket"],
-  }
-);
+export const socket: Socket = io(process.env.NEXT_PUBLIC_API_URL!, {
+  autoConnect: false,
+  withCredentials: true,
+  transports: ["polling", "websocket"],
+});
 
 export const connectSocket = () => {
-  if (socket.connected) {
-    socket.disconnect();
+  if (!socket.connected) {
+    socket.connect();
   }
-
-  socket.connect();
 };
 
 export const disconnectSocket = () => {
-  if (socket.connected) {
-    socket.disconnect();
-  }
+  socket.disconnect();
+};
+
+export const reconnectSocket = () => {
+  socket.disconnect();
+  socket.connect();
 };
 
 socket.on("connect", () => {

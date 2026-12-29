@@ -8,11 +8,15 @@ export interface OrderRequest {
   total: number;
 }
 
+export type MessageStatus = "sending" | "sent" | "failed";
+
 export interface Message {
   id: string;
   senderId: number;
   text: string;
   time: string;
+  clientTempId?: string;
+  status?: MessageStatus;
   orderRequest?: OrderRequest;
 }
 
@@ -23,9 +27,12 @@ export interface Thread {
 
   isGroup: boolean;
 
+  sellerId?: number | null;
+
   members: {
     id: number;
     username: string;
+    sellerId?: number | null;
   }[];
 
   initials: string;
