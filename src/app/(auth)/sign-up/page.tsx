@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import Image from "next/image";
 
 type FormValues = z.infer<typeof signupSchema>;
 
@@ -237,7 +238,16 @@ function SignUpFormContent() {
         <div className="sticky top-0 flex h-screen flex-col justify-between p-12">
           <div className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-[#0A1A44]">
-              <Store className="h-5 w-5" />
+              <div className="flex items-center">
+                              <Image
+                                src="/logo.png"
+                                alt="SnapShop"
+                                width={160}
+                                height={55}
+                                priority
+                                className="h-10 w-auto object-contain"
+                              />
+                            </div>
             </span>
             SnapShop
           </div>

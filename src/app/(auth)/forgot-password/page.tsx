@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, KeyRound, Store } from "lucide-react";
+import Image from "next/image";
 
 export default function ForgotPasswordPage() {
   return (
@@ -9,7 +10,16 @@ export default function ForgotPasswordPage() {
       <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-900/5">
         <div className="mb-6 flex items-center gap-2.5 text-lg font-bold text-slate-900">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#0F2A6B] to-[#0A1A44] text-white">
-            <Store className="h-4 w-4" />
+            <div className="flex items-center">
+                            <Image
+                              src="/logo.png"
+                              alt="SnapShop"
+                              width={160}
+                              height={55}
+                              priority
+                              className="h-10 w-auto object-contain"
+                            />
+                          </div>
           </span>
           SnapShop
         </div>

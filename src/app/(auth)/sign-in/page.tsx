@@ -28,6 +28,7 @@ import {
 import axios from "@/lib/axios";
 import { reconnectSocket } from "@/lib/socket";
 import { useAuthStore } from "@/store/authStore";
+import Image from "next/image";
 
 type FormValues = z.infer<typeof signInSchema>;
 
@@ -59,7 +60,6 @@ function SignInFormContent() {
     },
   });
 
-  // Clear server errors as soon as the person starts correcting them
   useEffect(() => {
     const subscription = form.watch(() => {
       setErrorMessage("");
@@ -73,13 +73,11 @@ function SignInFormContent() {
     return () => subscription.unsubscribe();
   }, [form]);
 
-  // Turn a failed login into a message the person can act on
   const handleLoginError = (error: any) => {
     const status: number | undefined = error.response?.status;
     const serverMessage: string = error.response?.data?.message ?? "";
     const lower = serverMessage.toLowerCase();
 
-    // No response at all: network down or server unreachable
     if (!error.response) {
       setErrorMessage(
         "Can't reach SnapShop. Check your internet connection and try again."
@@ -101,7 +99,6 @@ function SignInFormContent() {
       return;
     }
 
-    // Wrong password -> show it under the password field
     if (lower.includes("password")) {
       form.setError("password", {
         type: "server",
@@ -111,7 +108,6 @@ function SignInFormContent() {
       return;
     }
 
-    // Unknown account -> show it under the identifier field
     if (
       status === 404 ||
       lower.includes("not found") ||
@@ -161,7 +157,6 @@ function SignInFormContent() {
 
       localStorage.setItem("userId", String(response.data.data.id));
 
-      // New handshake, so the socket uses the account that just signed in
       reconnectSocket();
       setUser(response.data.data);
 
@@ -178,11 +173,19 @@ function SignInFormContent() {
 
   return (
     <div className="grid min-h-screen bg-white lg:grid-cols-[1.05fr_1fr]">
-      {/* Brand panel (hidden on small screens) */}
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#050B1F] via-[#0A1A44] to-[#1E3A8A] p-12 text-blue-50 lg:flex">
         <div className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-[#0A1A44]">
-            <Store className="h-5 w-5" />
+            <div className="flex items-center">
+                <Image
+                  src="/logo.png"
+                  alt="SnapShop"
+                  width={160}
+                  height={55}
+                  priority
+                  className="h-10 w-auto object-contain"
+                />
+              </div>
           </span>
           SnapShop
         </div>
