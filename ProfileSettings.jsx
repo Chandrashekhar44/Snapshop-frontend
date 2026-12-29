@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 
-// ── tiny icon helpers ──────────────────────────────────────────────────────────
 const Icon = ({ d, size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -17,7 +16,6 @@ const Upload = () => <Icon d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-
 const Plus = () => <Icon d="M12 5v14M5 12h14" size={18} />;
 const Trash = () => <Icon d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" size={18} />;
 
-// ── reusable primitives ────────────────────────────────────────────────────────
 const Input = ({ label, ...props }) => (
   <div className="mb-4">
     {label && <label className="block text-xs font-medium text-gray-400 mb-1 uppercase tracking-widest">{label}</label>}
@@ -49,15 +47,12 @@ const Btn = ({ children, variant = "primary", onClick, className = "", type = "b
   return <button type={type} onClick={onClick} className={`${base} ${styles[variant]} ${className}`}>{children}</button>;
 };
 
-// ── Drawer shell ──────────────────────────────────────────────────────────────
 const Drawer = ({ title, open, onClose, children }) => (
   <>
-    {/* backdrop */}
     <div
       onClick={onClose}
       className={`fixed inset-0 bg-black/60 z-40 transition-opacity duration-300 ${open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"}`}
     />
-    {/* panel */}
     <div className={`fixed right-0 top-0 h-full w-full max-w-sm bg-[#081422] border-l border-[#1e3a5f] z-50 flex flex-col transition-transform duration-300 ${open ? "translate-x-0" : "translate-x-full"}`}>
       <div className="flex items-center justify-between px-5 py-4 border-b border-[#1e3a5f]">
         <span className="text-white font-semibold text-base">{title}</span>
@@ -68,7 +63,6 @@ const Drawer = ({ title, open, onClose, children }) => (
   </>
 );
 
-// ── individual edit panels ─────────────────────────────────────────────────────
 
 function EditPersonalInfo({ onClose }) {
   return (
