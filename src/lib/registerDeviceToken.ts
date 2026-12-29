@@ -1,6 +1,6 @@
 import { getToken } from "firebase/messaging";
 import { getFirebaseMessaging } from "@/firebase/firebase";
-import axios from "axios";
+import api from "./axios";
 
 
 export const registerDeviceToken = async () => {
@@ -71,16 +71,12 @@ export const registerDeviceToken = async () => {
     
 
 
-   const res = await axios.post(
+   const res = await api.post(
 
-      "https://snapshopo.onrender.com/api/products/device-token",
+      "/api/products/device-token",
 
       {
         token
-      },
-
-      {
-        withCredentials:true
       }
 
     );
