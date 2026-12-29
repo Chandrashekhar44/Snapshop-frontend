@@ -1,147 +1,249 @@
-import { Package, CheckCircle, Clock, XCircle, ShoppingBag } from "lucide-react";
-import StatCard from "./StatCard";
-import StatusPill from "./StatusPill";
+"use client";
+
+import { useCallback, useState } from "react";
+import { Package, ShoppingBag, BellRing } from "lucide-react";
 import { useRouter } from "next/navigation";
+import {
+  useDashboardStore,
+  useAutoRefresh,
+  loadBuyerList,
+  loadBuyerActive,
+} from "@/store/dashboardStore";
 
-const RECENT_ORDERS = [
-  { flag: "🇬🇧", name: "GB 1840 Penny Black replica set",         seller: "PhilatelicHouse", id: "#ORD-8821", price: "₹3,200",  status: "delivered" },
-  { flag: "🇮🇳", name: "India 1948 Independence commemoratives",  seller: "StampVault",       id: "#ORD-8805", price: "₹1,750",  status: "transit"   },
-  { flag: "🇺🇸", name: "US Inverted Jenny error stamp",           seller: "RareStamps.in",    id: "#ORD-8798", price: "₹12,500", status: "pending"   },
-  { flag: "🇯🇵", name: "Japan 1964 Olympics souvenir sheet",      seller: "AsiaStamps",       id: "#ORD-8755", price: "₹4,400",  status: "delivered" },
-  { flag: "🇩🇪", name: "Germany Weimar Republic block of 4",      seller: "EuroPhilatelist",  id: "#ORD-8771", price: "₹2,100",  status: "cancelled" },
+const TABS = [
+  { key: "ALL", label: "All" },
+  { key: "PENDING", label: "Pending" },
+  { key: "ACCEPTED", label: "Accepted" },
+  { key: "PACKED", label: "Packed" },
+  { key: "SHIPPED", label: "Shipped" },
+  { key: "COMPLETED", label: "Completed" },
+  { key: "CANCELLED", label: "Cancelled" },
 ];
 
-const WISHLIST = [
-  { flag: "🇿🇦", name: "SA 1933 Voortrekker set",              note: "In stock",  price: "₹5,800"  },
-  { flag: "🇨🇳", name: "China 1968 Cultural Rev. block",       note: "Limited",   price: "₹9,200"  },
-  { flag: "🇧🇷", name: "Brazil 1843 Bull's Eye pair",          note: "Rare",      price: "₹18,000" },
-  { flag: "🇦🇺", name: "Australia 1913 kangaroo 5/- orange",  note: "In stock",  price: "₹11,600" },
-];
+const EMPTY_COUNTS = Object.fromEntries(TABS.map((t) => [t.key, 0]));
 
-const ACTIVITY = [
-  { color: "bg-blue-500",   text: "Order #ORD-8805 shipped via Speed Post",      time: "Today, 10:24 AM"    },
-  { color: "bg-green-600",  text: "You left a 5★ review for PhilatelicHouse",    time: "Yesterday, 3:11 PM" },
-  { color: "bg-amber-500",  text: "Payment ₹12,500 confirmed for Inverted Jenny", time: "May 21, 9:02 AM"   },
-  { color: "bg-red-600",    text: "Order #ORD-8771 cancelled — refund initiated", time: "May 19, 2:45 PM"   },
-  { color: "bg-green-600",  text: "Japan Olympics sheet delivered successfully",  time: "May 17, 11:00 AM"   },
-];
+const STEPS = ["PENDING", "ACCEPTED", "PACKED", "SHIPPED", "COMPLETED"];
 
+const STATUS = {
+  PENDING: { label: "Pending", pill: "bg-amber-50 text-amber-800 ring-amber-200" },
+  ACCEPTED: { label: "Accepted", pill: "bg-sky-50 text-sky-800 ring-sky-200" },
+  PACKED: { label: "Packed", pill: "bg-violet-50 text-violet-800 ring-violet-200" },
+  SHIPPED: { label: "Shipped", pill: "bg-cyan-50 text-cyan-800 ring-cyan-200" },
+  COMPLETED: { label: "Delivered", pill: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
+  CANCELLED: { label: "Cancelled", pill: "bg-rose-50 text-rose-800 ring-rose-200" },
+};
 
-
-const SPENDING = [
-  { label: "Classic / Vintage",  amount: "₹42,000", pct: 75, color: "bg-blue-500"   },
-  { label: "Commemoratives",     amount: "₹18,500", pct: 33, color: "bg-teal-500"   },
-  { label: "Error / Rare",       amount: "₹12,500", pct: 22, color: "bg-amber-500"  },
-  { label: "First Day Covers",   amount: "₹7,200",  pct: 13, color: "bg-pink-500"   },
-];
+const Block = ({ className }) => (
+  <div className={`animate-pulse rounded-3xl bg-[#dbeafe] motion-reduce:animate-none ${className}`} />
+);
 
 export default function BuyerDashboard({ user }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState("ALL");
+  const { lists, counts: savedCounts, active, listFailed, activeFailed } = useDashboardStore();
 
-  const browseHandle = async()=>{
-     router.push("/sellOrBuy")
+  const refreshList = useCallback(() => loadBuyerList(activeTab), [activeTab]);
+  useAutoRefresh(refreshList);
+  useAutoRefresh(loadBuyerActive);
+
+  const retry = () => {
+    loadBuyerList(activeTab);
+    loadBuyerActive();
+  };
+  const ready = savedCounts !== null && active !== null;
+  const orders = lists[activeTab];
+
+  if (!ready) {
+    if (listFailed || activeFailed) {
+      return (
+        <div className="mx-auto max-w-7xl rounded-3xl bg-[#f1f6fd] p-10 text-center text-sm">
+          <p className="text-rose-700">Could not load your dashboard. Check your connection and try again.</p>
+          <button type="button" onClick={retry} className="mt-3 font-semibold underline">
+            Try again
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div role="status" className="mx-auto max-w-7xl space-y-5 rounded-3xl bg-[#f1f6fd] p-4 sm:p-7">
+        <span className="sr-only">Loading your dashboard</span>
+        <Block className="h-9 w-40" />
+        <Block className="h-44" />
+        <Block className="h-24" />
+        <Block className="h-72" />
+      </div>
+    );
   }
 
-  const searchHandle = ()=>{
-    router.push("/searchBar")
+  const counts = { ...EMPTY_COUNTS, ...savedCounts };
+  const firstName = (user?.username || "User").split(" ")[0];
+  const price = (o) => (o.price != null ? `₹${o.price.toLocaleString("en-IN")}` : "Awaiting price");
+  const linkedShops = new Set(active.map((o) => o.Seller?.id).filter(Boolean));
 
-  }
+  const nav = [
+    ["Browse products", ShoppingBag, "/productSearch"],
+    ["Request product", BellRing, "/searchBar"],
+  ];
+  const stats = [
+    ["Total orders", counts.ALL],
+    ["Delivered", counts.COMPLETED],
+    ["In progress", counts.PENDING + counts.ACCEPTED + counts.PACKED + counts.SHIPPED],
+    ["Cancelled", counts.CANCELLED],
+  ];
+
   return (
-  <div className="mx-auto w-full max-w-6xl">
-    <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
-      <div>
-        <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-slate-900">
-          Welcome back, {(user.username || "User").split(" ")[0]}
-          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 ring-1 ring-inset ring-blue-100">
-            <ShoppingBag className="h-3 w-3" /> Buyer
-          </span>
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">Your collection &amp; order summary</p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2.5">
-        <button
-          onClick={searchHandle}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:border-blue-200 hover:bg-blue-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-700/20"
-        >
-          <span aria-hidden="true">🔍</span> Search products
-        </button>
-        <button
-          onClick={browseHandle}
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-700/25 transition hover:bg-blue-800 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-700/30"
-        >
-          <ShoppingBag className="h-4 w-4" /> Browse products
-        </button>
-      </div>
-    </div>
-
-    <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-      <StatCard label="Total orders"         value="48" delta="6 this month"      deltaType="up"      icon={Package}     color="blue"  />
-      <StatCard label="Delivered"            value="39" delta="81% success rate"  deltaType="up"      icon={CheckCircle} color="green" />
-      <StatCard label="Pending / in transit" value="6"  delta="4 ship this week"  deltaType="neutral" icon={Clock}       color="amber" />
-      <StatCard label="Cancelled"            value="3"  delta="1 refund pending"  deltaType="down"    icon={XCircle}     color="red"   />
-    </div>
-
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-base font-semibold text-slate-900">Recent orders</p>
-          <button className="rounded-lg px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-50">
-            View all
+    <div className="mx-auto flex w-full max-w-7xl flex-col overflow-hidden rounded-3xl bg-[#f1f6fd] text-black lg:flex-row">
+      <nav className="flex gap-2 overflow-x-auto bg-[#0A1A44] p-3 text-white lg:w-52 lg:shrink-0 lg:flex-col lg:p-4">
+        {nav.map(([label, Icon, path]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => router.push(path)}
+            className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold hover:bg-white/10"
+          >
+            <Icon className="h-4 w-4" />
+            {label}
           </button>
+        ))}
+      </nav>
+
+      <div className="min-w-0 flex-1 space-y-5 p-4 sm:p-7">
+        <h1 className="text-2xl font-extrabold sm:text-3xl">Hi {firstName}</h1>
+
+        {active.length > 1 && (
+          <p className="text-sm font-semibold">
+            {active.length} orders in progress. Swipe or scroll sideways to see them.
+          </p>
+        )}
+        <div className="flex snap-x gap-3 overflow-x-auto pb-1">
+          {(active.length ? active : [null]).map((o, index) => {
+            const showVisit =
+              o?.Seller?.id && active.findIndex((a) => a.Seller?.id === o.Seller.id) === index;
+            return (
+              <section
+                key={o?.id ?? "none"}
+                className={`shrink-0 snap-start space-y-6 rounded-3xl bg-[#dbeafe] p-5 sm:p-7 ${
+                  active.length > 1 ? "w-[88%]" : "w-full"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-xl font-extrabold sm:text-2xl">{o ? o.name : "No parcel on the way"}</h2>
+                    <p className="text-sm">
+                      {o
+                        ? `Order ORD-${o.id} from ${o.Seller?.shopName || "a seller (not assigned yet)"}, ${price(o)}`
+                        : "Your next order will show up here."}
+                    </p>
+                  </div>
+                  {showVisit && (
+                    <button
+                      type="button"
+                      onClick={() => router.push(`/shop/${o.Seller.id}`)}
+                      className="rounded-full bg-black px-5 py-3 text-sm font-semibold text-white"
+                    >
+                      Visit shop
+                    </button>
+                  )}
+                </div>
+                {o && (
+                  <ol className="grid grid-cols-5 gap-1.5 text-[11px] font-semibold sm:text-sm">
+                    {STEPS.map((step, i) => (
+                      <li
+                        key={step}
+                        aria-current={step === o.status ? "step" : undefined}
+                        className={`truncate border-t-8 pt-2 ${
+                          i <= STEPS.indexOf(o.status) ? "border-black" : "border-white"
+                        }`}
+                      >
+                        {STATUS[step].label}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            );
+          })}
         </div>
 
-        <div className="-mx-2">
-          {RECENT_ORDERS.map((o) => (
-            <div
-              key={o.id}
-              className="flex items-center gap-3 rounded-xl px-2 py-3 transition hover:bg-slate-50"
-            >
-              <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-xl">
-                {o.flag}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-slate-900">{o.name}</p>
-                <p className="truncate text-xs text-slate-500">
-                  {o.seller} · {o.id}
-                </p>
-              </div>
-              <div className="flex flex-shrink-0 flex-col items-end gap-1">
-                <p className="text-sm font-semibold text-slate-900">{o.price}</p>
-                <StatusPill status={o.status} />
-              </div>
+        <dl className="grid grid-cols-2 gap-2 rounded-3xl bg-white p-3 sm:grid-cols-4">
+          {stats.map(([label, value]) => (
+            <div key={label} className="flex flex-col-reverse p-3">
+              <dt className="text-xs">{label}</dt>
+              <dd className="text-3xl font-extrabold tabular-nums">{value}</dd>
             </div>
           ))}
-        </div>
-      </div>
+        </dl>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-base font-semibold text-slate-900">Wishlist</p>
-          <button className="rounded-lg px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-50">
-            Manage
-          </button>
-        </div>
+        <section className="rounded-3xl bg-white p-5">
+          <h2 className="text-lg font-extrabold">Recent orders</h2>
+          <div className="my-3 flex gap-2 overflow-x-auto pb-1">
+            {TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                aria-pressed={activeTab === tab.key}
+                className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${
+                  activeTab === tab.key ? "bg-[#0A1A44] text-white" : "bg-[#f1f6fd]"
+                }`}
+              >
+                {tab.label} {counts[tab.key]}
+              </button>
+            ))}
+          </div>
 
-        <div className="-mx-2">
-          {WISHLIST.map((w) => (
-            <div
-              key={w.name}
-              className="flex items-center gap-3 rounded-xl px-2 py-3 transition hover:bg-slate-50"
-            >
-              <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-pink-100 bg-pink-50 text-xl">
-                {w.flag}
+          {!orders ? (
+            listFailed ? (
+              <div className="py-10 text-center text-sm">
+                <p className="text-rose-700">Could not load these orders.</p>
+                <button type="button" onClick={retry} className="mt-3 font-semibold underline">
+                  Try again
+                </button>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-slate-900">{w.name}</p>
-                <p className="truncate text-xs text-slate-500">{w.note}</p>
+            ) : (
+              <div role="status" className="space-y-3 py-2">
+                <span className="sr-only">Loading orders</span>
+                <Block className="h-12" />
+                <Block className="h-12" />
               </div>
-              <p className="flex-shrink-0 text-sm font-semibold text-blue-700">{w.price}</p>
-            </div>
-          ))}
-        </div>
+            )
+          ) : orders.length === 0 ? (
+            <p className="py-10 text-center text-sm text-slate-600">No orders here yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {orders.map((o) => (
+                <li key={o.id} className="flex items-center gap-3 py-3">
+                  <Package className="h-5 w-5 shrink-0 text-[#0A1A44]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{o.name}</p>
+                    {o.Seller?.id && !linkedShops.has(o.Seller.id) ? (
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/shop/${o.Seller.id}`)}
+                        className="block max-w-full truncate text-xs text-slate-600 underline"
+                      >
+                        {o.Seller.shopName}
+                      </button>
+                    ) : (
+                      <p className="text-xs text-slate-600">{o.Seller?.shopName || "Awaiting seller"}</p>
+                    )}
+                  </div>
+                  <div className="shrink-0 space-y-1 text-right">
+                    <p className="text-sm font-bold">{price(o)}</p>
+                    <span
+                      className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${
+                        (STATUS[o.status] || STATUS.PENDING).pill
+                      }`}
+                    >
+                      {(STATUS[o.status] || STATUS.PENDING).label}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
-  </div>
-);
+  );
 }
