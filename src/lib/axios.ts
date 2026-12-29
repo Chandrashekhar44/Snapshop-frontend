@@ -18,8 +18,11 @@ export const setLoggingOut = (value: boolean) => {
   isLoggingOut = value;
 };
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://snapshopo.onrender.com";
+
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL,
+  baseURL: API_BASE_URL,
   withCredentials: true,
   timeout: 20000,
 });
@@ -40,6 +43,8 @@ api.interceptors.response.use(
     const isAuthCheck = url.includes("/api/auth/me");
     const isRefreshRequest = url.includes("/api/auth/refresh-token");
     const isLogoutRequest = url.includes("/api/auth/logout");
+    const isAuthAction =
+      url.includes("/api/auth/login") || url.includes("/api/auth/register");
 
     if (
       error.response?.status === 401 &&
@@ -47,7 +52,8 @@ api.interceptors.response.use(
       !originalRequest._retry &&
       !isAuthCheck &&
       !isRefreshRequest &&
-      !isLogoutRequest
+      !isLogoutRequest &&
+      !isAuthAction
     ) {
       originalRequest._retry = true;
 
