@@ -13,12 +13,14 @@ import {
   Plus,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   Store,
   Truck,
 } from "lucide-react";
 import axios from "../../../lib/axios";
 import { useAuthStore } from "@/store/authStore";
 import { useMessageStore } from "@/store/messageStore";
+import { useCartStore } from "@/store/cartStore";
 
 type Product = {
   id: number;
@@ -57,6 +59,9 @@ export default function ProductView() {
   const authUser = useAuthStore((s) => s.user);
   const setAuthUser = useAuthStore((s) => s.setUser);
   const { setActiveConversationId } = useMessageStore();
+  const cartCount = useCartStore((s) => s.itemCount);
+  const setCartCount = useCartStore((s) => s.setItemCount);
+  const fetchCartCount = useCartStore((s) => s.fetchCartCount);
 
   const [product, setProduct] = useState<Product | null>(null);
   const [failed, setFailed] = useState(false);
@@ -66,6 +71,11 @@ export default function ProductView() {
   const [orderError, setOrderError] = useState("");
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
   const [chatLoading, setChatLoading] = useState(false);
+  const [cartState, setCartState] = useState<"idle" | "adding" | "added">("idle");
+
+  useEffect(() => {
+    fetchCartCount();
+  }, [fetchCartCount]);
 
   useEffect(() => {
     if (!id) return;
@@ -140,6 +150,31 @@ export default function ProductView() {
     }
   };
 
+  const handleAddToCart = async () => {
+    if (cartState === "adding") return;
+    setOrderError("");
+    try {
+      setCartState("adding");
+      const res = await axios.post(
+        "/api/products/cart",
+        { productId: product.id, quantity },
+        { withCredentials: true }
+      );
+      const count = res.data?.data?.itemCount;
+      if (typeof count === "number") {
+        setCartCount(count);
+      } else {
+        fetchCartCount();
+      }
+      setCartState("added");
+      setTimeout(() => setCartState("idle"), 2000);
+    } catch (err: any) {
+      setCartState("idle");
+      setOrderError(err?.response?.data?.message ?? "Could not add item to cart.");
+      setOrderState("failed");
+    }
+  };
+
   const handleChatWithSeller = async () => {
     if (!product.Seller?.userId || chatLoading) return;
     try {
@@ -207,13 +242,27 @@ export default function ProductView() {
             <ChevronLeft className="h-4 w-4" /> Back
           </button>
 
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-[#0F2A6B] shadow-sm transition hover:bg-blue-50"
-          >
-            <ShoppingBag className="h-4 w-4" />
-            My Orders
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => router.push("/cart")}
+              className="relative inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-100"
+            >
+              <ShoppingCart className="h-4 w-4 text-[#0F2A6B]" />
+              Cart
+              {cartCount > 0 && (
+                <span className="rounded-full bg-[#0F2A6B] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {cartCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => router.push("/dashboard")}
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-[#0F2A6B] shadow-sm transition hover:bg-blue-50"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              My Orders
+            </button>
+          </div>
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -365,19 +414,37 @@ export default function ProductView() {
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={handleChatWithSeller}
-                    disabled={chatLoading}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white py-3.5 text-sm font-bold text-slate-800 transition hover:border-[#0F2A6B] hover:bg-blue-50/50 disabled:opacity-60"
-                  >
-                    {chatLoading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <MessageCircle className="h-4 w-4" />
-                    )}
-                    Chat with seller
-                  </button>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={handleAddToCart}
+                      disabled={cartState === "adding"}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#0F2A6B] bg-blue-50/70 py-3.5 text-sm font-bold text-[#0F2A6B] transition hover:bg-blue-100 disabled:opacity-60"
+                    >
+                      {cartState === "adding" ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : cartState === "added" ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <ShoppingCart className="h-4 w-4" />
+                      )}
+                      {cartState === "added" ? "Added to cart" : "Add to cart"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleChatWithSeller}
+                      disabled={chatLoading}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white py-3.5 text-sm font-bold text-slate-800 transition hover:border-[#0F2A6B] hover:bg-blue-50/50 disabled:opacity-60"
+                    >
+                      {chatLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <MessageCircle className="h-4 w-4" />
+                      )}
+                      Chat with seller
+                    </button>
+                  </div>
                 </div>
               )}
 
