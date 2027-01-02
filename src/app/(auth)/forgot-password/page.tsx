@@ -33,11 +33,7 @@ export default function ForgotPasswordPage() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-500">
           Password reset by email is coming soon. If you&apos;re already signed in, you can
-          change your password anytime from{" "}
-          <Link href="/profileSettings" className="font-semibold text-[#0F2A6B] hover:underline">
-            Profile Settings
-          </Link>
-          .
+          change your password anytime from Profile Settings.
         </p>
 
         <div className="mt-7 flex flex-col gap-3">
