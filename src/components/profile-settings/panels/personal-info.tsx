@@ -10,6 +10,7 @@ export type ProfileUser = {
   username: string;
   email: string;
   role: "BUYER" | "SELLER";
+  phone?: string | null;
   profileImage?: string | null;
   address?: string | null;
   category?: string | null;
@@ -17,7 +18,7 @@ export type ProfileUser = {
   longitude?: number | null;
 };
 
-export type PersonalFieldKey = "username" | "email" | "address" | "category";
+export type PersonalFieldKey = "username" | "email" | "phone" | "address" | "category";
 
 type AvailabilityState = {
   status: "idle" | "checking" | "available" | "unavailable" | "current";
@@ -43,6 +44,10 @@ const FIELD_META: Record<PersonalFieldKey, { success: string; helper: string }> 
   email: {
     success: "Email address updated.",
     helper: "Must be unique — you'll use this email the next time you sign in.",
+  },
+  phone: {
+    success: "Mobile number updated.",
+    helper: "Optional — helps buyers and sellers reach you about orders.",
   },
   address: {
     success: "GPS location updated.",
@@ -112,6 +117,7 @@ export default function EditPersonalInfo({
 }: PanelProps) {
   const [username, setUsername] = useState(user?.username ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
+  const [phone, setPhone] = useState(user?.phone ?? "");
   const [category, setCategory] = useState(user?.category ?? "");
   const [coords, setCoords] = useState<{ latitude: number | null; longitude: number | null }>({
     latitude: user?.latitude ?? null,
@@ -129,6 +135,7 @@ export default function EditPersonalInfo({
   useEffect(() => {
     setUsername(user?.username ?? "");
     setEmail(user?.email ?? "");
+    setPhone(user?.phone ?? "");
     setCategory(user?.category ?? "");
     setCoords({
       latitude: user?.latitude ?? null,
@@ -323,6 +330,15 @@ export default function EditPersonalInfo({
       payload.email = trimmed;
     }
 
+    if (showField("phone")) {
+      const trimmed = phone.trim();
+      if (trimmed && trimmed.replace(/\D/g, "").length < 7) {
+        setError("Enter a valid mobile number (at least 7 digits) or leave it blank to clear.");
+        return;
+      }
+      payload.phone = trimmed;
+    }
+
     if (showField("address")) {
       if (!gpsUpdated || coords.latitude === null || coords.longitude === null) {
         setError('Click "Update" to fetch your latest GPS location first.');
@@ -415,6 +431,20 @@ export default function EditPersonalInfo({
           />
           <AvailabilityHint state={emailCheck} />
         </>
+      )}
+
+      {showField("phone") && (
+        <Input
+          label="Mobile number"
+          type="tel"
+          value={phone}
+          onChange={(e) => {
+            setError("");
+            setPhone(e.target.value);
+          }}
+          placeholder="+91 98765 43210"
+          autoComplete="tel"
+        />
       )}
 
       {showField("address") && (
