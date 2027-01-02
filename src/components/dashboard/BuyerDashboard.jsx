@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Package, ShoppingBag, BellRing } from "lucide-react";
+import { Package, ShoppingBag, BellRing, ShoppingCart } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   useDashboardStore,
@@ -82,6 +82,7 @@ export default function BuyerDashboard({ user }) {
 
   const nav = [
     ["Browse products", ShoppingBag, "/productSearch"],
+    ["Your cart", ShoppingCart, "/cart"],
     ["Request product", BellRing, "/searchBar"],
   ];
   const stats = [
@@ -127,19 +128,35 @@ export default function BuyerDashboard({ user }) {
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="text-xl font-extrabold sm:text-2xl">{o ? o.name : "No parcel on the way"}</h2>
-                    <p className="text-sm">
-                      {o
-                        ? `Order ORD-${o.id} from ${o.Seller?.shopName || "a seller (not assigned yet)"}, ${price(o)}`
-                        : "Your next order will show up here."}
-                    </p>
+                  <div
+                    onClick={() => o?.productId && router.push(`/product/${o.productId}`)}
+                    className={`flex min-w-0 items-center gap-3 ${
+                      o?.productId ? "cursor-pointer" : ""
+                    }`}
+                  >
+                    {o?.productImage && (
+                      <img
+                        src={o.productImage}
+                        alt={o.name}
+                        className="h-14 w-14 shrink-0 rounded-2xl border border-white/60 bg-white object-cover shadow-sm"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <h2 className="truncate text-lg font-extrabold sm:text-2xl">
+                        {o ? o.name : "No parcel on the way"}
+                      </h2>
+                      <p className="text-xs sm:text-sm">
+                        {o
+                          ? `Order ORD-${o.id} from ${o.Seller?.shopName || "a seller (not assigned yet)"}, ${price(o)}`
+                          : "Your next order will show up here."}
+                      </p>
+                    </div>
                   </div>
                   {showVisit && (
                     <button
                       type="button"
                       onClick={() => router.push(`/shop/${o.Seller.id}`)}
-                      className="rounded-full bg-black px-5 py-3 text-sm font-semibold text-white"
+                      className="rounded-full bg-[#0A1A44] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0F2A6B] sm:px-5 sm:py-3 sm:text-sm"
                     >
                       Visit shop
                     </button>
@@ -211,35 +228,62 @@ export default function BuyerDashboard({ user }) {
             <p className="py-10 text-center text-sm text-slate-600">No orders here yet.</p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {orders.map((o) => (
-                <li key={o.id} className="flex items-center gap-3 py-3">
-                  <Package className="h-5 w-5 shrink-0 text-[#0A1A44]" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{o.name}</p>
-                    {o.Seller?.id && !linkedShops.has(o.Seller.id) ? (
-                      <button
-                        type="button"
-                        onClick={() => router.push(`/shop/${o.Seller.id}`)}
-                        className="block max-w-full truncate text-xs text-slate-600 underline"
-                      >
-                        {o.Seller.shopName}
-                      </button>
+              {orders.map((o) => {
+                const canOpenProduct = Boolean(o.productId);
+                return (
+                  <li
+                    key={o.id}
+                    onClick={() => canOpenProduct && router.push(`/product/${o.productId}`)}
+                    className={`flex items-center gap-3 rounded-xl px-1 py-3 transition hover:bg-slate-50 ${
+                      canOpenProduct ? "cursor-pointer" : ""
+                    }`}
+                  >
+                    {o.productImage ? (
+                      <img
+                        src={o.productImage}
+                        alt={o.name}
+                        className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 bg-slate-100 object-cover"
+                      />
                     ) : (
-                      <p className="text-xs text-slate-600">{o.Seller?.shopName || "Awaiting seller"}</p>
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0A1A44]">
+                        <Package className="h-5 w-5" />
+                      </div>
                     )}
-                  </div>
-                  <div className="shrink-0 space-y-1 text-right">
-                    <p className="text-sm font-bold">{price(o)}</p>
-                    <span
-                      className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${
-                        (STATUS[o.status] || STATUS.PENDING).pill
-                      }`}
-                    >
-                      {(STATUS[o.status] || STATUS.PENDING).label}
-                    </span>
-                  </div>
-                </li>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">{o.name}</p>
+                      {o.Seller?.id && !linkedShops.has(o.Seller.id) ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            router.push(`/shop/${o.Seller.id}`);
+                          }}
+                          className="block max-w-full truncate text-xs text-[#0F2A6B] underline"
+                        >
+                          {o.Seller.shopName}
+                        </button>
+                      ) : (
+                        <p className="truncate text-xs text-slate-600">
+                          {o.Seller?.shopName || "Awaiting seller"}
+                        </p>
+                      )}
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        #ORD-{o.id} • Qty: {o.quantity ?? 1}
+                      </p>
+                    </div>
+                    <div className="shrink-0 space-y-1 text-right">
+                      <p className="text-sm font-bold text-slate-900">{price(o)}</p>
+                      <span
+                        className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${
+                          (STATUS[o.status] || STATUS.PENDING).pill
+                        }`}
+                      >
+                        {(STATUS[o.status] || STATUS.PENDING).label}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
