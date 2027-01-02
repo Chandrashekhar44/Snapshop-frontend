@@ -16,8 +16,10 @@ import {
   ChevronRight,
   User as UserIcon,
   Mail,
+  Phone,
   MapPin,
   Tag,
+  Image as ImageIcon,
   Store,
   Package,
   ClipboardList,
@@ -52,6 +54,7 @@ import { disconnectSocket } from "@/lib/socket";
 type PanelKeys =
   | "editUsername"
   | "editEmail"
+  | "editPhone"
   | "editAddress"
   | "editCategory"
   | "shopDetails"
@@ -225,6 +228,8 @@ export default function ProfileSettings() {
   const [active, setActive] = useState<PanelKeys | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [removingBanner, setRemovingBanner] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -235,6 +240,7 @@ export default function ProfileSettings() {
   const { setUser: setStoreUser, clearUser } = useAuthStore();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
+  const bannerRef = useRef<HTMLInputElement>(null);
 
   const showToast = useCallback((type: "success" | "error", message: string) => {
     setToast({ type, message });
@@ -382,6 +388,54 @@ const logoutHandler = async () => {
     }
   };
 
+  const uploadBanner = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      showToast("error", "Choose a JPG, PNG or WebP image.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("error", "Image must be under 5 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("banner", file);
+
+    try {
+      setUploadingBanner(true);
+      const res = await axios.post("/api/products/uploadShopBanner", formData, {
+        withCredentials: true,
+      });
+      const url = res.data?.data?.bannerImage ?? null;
+      setShop((prev) => (prev ? { ...prev, bannerImage: url } : prev));
+      showToast("success", "Shop banner updated.");
+    } catch (error: any) {
+      showToast("error", error?.response?.data?.message ?? "Couldn't upload shop banner.");
+    } finally {
+      setUploadingBanner(false);
+      e.target.value = "";
+    }
+  };
+
+  const removeBanner = async () => {
+    if (!shop?.bannerImage || removingBanner) return;
+    try {
+      setRemovingBanner(true);
+      await axios.delete("/api/products/shop/banner", { withCredentials: true });
+      setShop((prev) => (prev ? { ...prev, bannerImage: null } : prev));
+      showToast("success", "Shop banner removed.");
+    } catch (error: any) {
+      showToast("error", error?.response?.data?.message ?? "Couldn't remove shop banner.");
+    } finally {
+      setRemovingBanner(false);
+    }
+  };
+
   const handleUserUpdated = (updated: ProfileUser, message: string) => {
     setUser(updated);
     setStoreUser({
@@ -437,6 +491,17 @@ const logoutHandler = async () => {
         <EditPersonalInfo
           user={user}
           focusField="email"
+          onUpdated={handleUserUpdated}
+          onClose={close}
+        />
+      ),
+    },
+    editPhone: {
+      title: "Mobile number",
+      content: (
+        <EditPersonalInfo
+          user={user}
+          focusField="phone"
           onUpdated={handleUserUpdated}
           onClose={close}
         />
@@ -521,6 +586,59 @@ const logoutHandler = async () => {
       <main className="relative mx-auto max-w-md px-4 pb-28 pt-8 lg:pt-14">
 
         <header className="ps-rise mb-8 flex flex-col items-center text-center">
+          {isSeller && !loading && (
+            <div className="mb-5 w-full overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm">
+              <div className="relative h-32 w-full bg-gradient-to-br from-[#0A1A44] via-[#0F2A6B] to-[#1E3A8A]">
+                {shop?.bannerImage ? (
+                  <img
+                    src={shop.bannerImage}
+                    alt={`${shop.shopName || "Shop"} banner`}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-white/80">
+                    <ImageIcon size={22} />
+                    <span className="text-xs font-medium">Add a shop banner photo</span>
+                  </div>
+                )}
+
+                <div className="absolute bottom-2.5 right-2.5 flex items-center gap-2">
+                  {shop?.bannerImage && (
+                    <button
+                      type="button"
+                      onClick={removeBanner}
+                      disabled={removingBanner}
+                      className="rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-red-600 shadow transition hover:bg-white disabled:opacity-60"
+                    >
+                      {removingBanner ? "Removing…" : "Remove"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => bannerRef.current?.click()}
+                    disabled={uploadingBanner}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-[11px] font-semibold text-slate-800 shadow transition hover:bg-white disabled:opacity-60"
+                  >
+                    <Camera size={12} />
+                    {uploadingBanner
+                      ? "Uploading…"
+                      : shop?.bannerImage
+                        ? "Change banner"
+                        : "Upload banner"}
+                  </button>
+                </div>
+                <input
+                  ref={bannerRef}
+                  hidden
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={uploadBanner}
+                  disabled={uploadingBanner}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="relative">
             <button
               type="button"
@@ -649,6 +767,13 @@ const logoutHandler = async () => {
             label="Email address"
             sub={user?.email || "Add your email"}
             onClick={() => open("editEmail")}
+          />
+          <Row
+            tone="sky"
+            icon={Phone}
+            label="Mobile number"
+            sub={user?.phone || "Add your mobile number"}
+            onClick={() => open("editPhone")}
           />
           <Row
             tone="sky"
