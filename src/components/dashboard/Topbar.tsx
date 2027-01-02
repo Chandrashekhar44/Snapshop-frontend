@@ -9,11 +9,13 @@ import {
   MessageCircle,
   Shirt,
   ShoppingBag,
+  ShoppingCart,
   Zap,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { CSSProperties, useCallback, useEffect, useState } from "react";
 import NotificationDrawer from "../notificationDrawer";
+import { useCartStore } from "@/store/cartStore";
 import Image from "next/image";
 
 type User = {
@@ -41,6 +43,15 @@ export default function Topbar({ user, activeRole, onRoleChange }: TopbarProps) 
   const [threads, setThreads] = useState<Thread[]>([]);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [hasUnreadNotification, setHasUnreadNotification] = useState(false);
+  const isBuyer = String(activeRole).toUpperCase() === "BUYER";
+  const cartCount = useCartStore((s) => s.itemCount);
+  const fetchCartCount = useCartStore((s) => s.fetchCartCount);
+
+  useEffect(() => {
+    if (isBuyer) {
+      fetchCartCount();
+    }
+  }, [isBuyer, fetchCartCount]);
 
   useEffect(() => {
     const fetchThreads = async () => {
@@ -223,6 +234,21 @@ export default function Topbar({ user, activeRole, onRoleChange }: TopbarProps) 
       </button>
 
       <div className="flex items-center gap-2.5 sm:gap-3">
+        {isBuyer && (
+          <button
+            onClick={() => router.push("/cart")}
+            className={iconButton}
+            aria-label="Cart"
+          >
+            <ShoppingCart className="h-5 w-5 transition duration-300 group-hover:scale-110" />
+            {cartCount > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-gradient-to-br from-[#0F2A6B] to-[#0A1A44] px-1 text-[10px] font-bold text-white shadow-md ring-2 ring-white">
+                {cartCount > 99 ? "99+" : cartCount}
+              </span>
+            )}
+          </button>
+        )}
+
         <button
           onClick={() => setNotificationOpen(true)}
           className={iconButton}
