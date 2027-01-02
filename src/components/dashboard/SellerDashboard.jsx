@@ -306,7 +306,7 @@ export default function SellerDashboard({ user }) {
         }
       `}</style>
 
-      <div className="sd-rise relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-[#050B1F] via-[#0A1A44] to-[#1E3A8A] p-6 text-white shadow-xl shadow-blue-950/30 sm:p-8">
+      <div className="sd-rise relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-[#050B1F] via-[#0A1A44] to-[#1E3A8A] p-5 text-white shadow-xl shadow-blue-950/30 sm:p-8">
         <div className="sd-drift pointer-events-none absolute -right-10 -top-16 h-64 w-64 rounded-full bg-blue-500/30 blur-3xl" />
         <div className="sd-drift-slow pointer-events-none absolute -bottom-24 left-1/4 h-72 w-72 rounded-full bg-blue-300/25 blur-3xl" />
         <div
@@ -425,7 +425,7 @@ export default function SellerDashboard({ user }) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
         <div
-          className="sd-rise rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(10,26,68,0.08)] sm:p-6"
+          className="sd-rise rounded-3xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(10,26,68,0.08)] sm:p-6"
           style={{ animationDelay: "300ms" }}
         >
           <div className="mb-4">
@@ -444,43 +444,57 @@ export default function SellerDashboard({ user }) {
               text="New and active orders will show up here."
             />
           ) : (
-            <div className="-mx-2 space-y-1">
+            <div className="-mx-1 space-y-2 sm:-mx-2 sm:space-y-1">
               {pendingStats.map((o, i) => {
                 const isUpdating = updatingId === o.id;
                 const s = STATUS[o.status] || STATUS.ACCEPTED;
+                const canOpenProduct = Boolean(o.productId);
 
                 return (
                   <div
                     key={o.id}
-                    className={`sd-rise group rounded-2xl px-3 py-3.5 transition duration-300 hover:bg-gradient-to-r hover:from-blue-50/80 hover:to-transparent ${
+                    className={`sd-rise group rounded-2xl border border-slate-100 px-3 py-3.5 transition duration-300 hover:bg-gradient-to-r hover:from-blue-50/80 hover:to-transparent sm:border-transparent ${
                       isUpdating ? "opacity-60" : ""
                     }`}
                     style={{ animationDelay: `${i * 70}ms` }}
                   >
-                    <div className="flex items-center gap-3.5">
-                      <div
-                        className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${s.tile} text-white shadow-md transition duration-300 group-hover:-rotate-6 group-hover:scale-105`}
-                      >
-                        <Package className="h-5 w-5" />
-                      </div>
+                    <div
+                      onClick={() => canOpenProduct && router.push(`/product/${o.productId}`)}
+                      className={`flex items-start gap-3 sm:items-center sm:gap-3.5 ${
+                        canOpenProduct ? "cursor-pointer" : ""
+                      }`}
+                    >
+                      {o.productImage ? (
+                        <img
+                          src={o.productImage}
+                          alt={o.name}
+                          className="h-12 w-12 flex-shrink-0 rounded-2xl border border-slate-200 bg-slate-100 object-cover shadow-sm transition duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div
+                          className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${s.tile} text-white shadow-md transition duration-300 group-hover:-rotate-6 group-hover:scale-105`}
+                        >
+                          <Package className="h-5 w-5" />
+                        </div>
+                      )}
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-900">
+                        <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-[#0F2A6B]">
                           {o.name}
                         </p>
 
-                        <p className="truncate text-xs text-slate-500">
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
                           <span className="font-medium text-slate-600">
                             {o.Buyer?.User?.username ?? "Unknown Buyer"}
                           </span>
-                          <span className="mx-1.5 text-slate-300">|</span>
+                          <span className="text-slate-300">|</span>
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
                             #{o.id}
                           </span>
                         </p>
 
-                        <p className="truncate text-xs text-slate-400">
-                          Quantity: {o.quantity} | {new Date(o.createdAt).toLocaleDateString()}
+                        <p className="mt-0.5 truncate text-xs text-slate-400">
+                          Qty: {o.quantity} | {new Date(o.createdAt).toLocaleDateString()}
                         </p>
                       </div>
 
@@ -493,7 +507,7 @@ export default function SellerDashboard({ user }) {
                       </div>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap gap-2 pl-[3.75rem]">
+                    <div className="mt-3 flex flex-wrap gap-2 pl-0 sm:pl-[3.75rem]">
                       {o.status === "PENDING" && (
                         <button
                           onClick={() => updateOrderStatus(o, "ACCEPTED")}
@@ -567,7 +581,7 @@ export default function SellerDashboard({ user }) {
         </div>
 
         <div
-          className="sd-rise rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(10,26,68,0.08)] sm:p-6"
+          className="sd-rise rounded-3xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(10,26,68,0.08)] sm:p-6"
           style={{ animationDelay: "360ms" }}
         >
           <div className="mb-4 flex items-center justify-between">
@@ -595,30 +609,40 @@ export default function SellerDashboard({ user }) {
             <div className="flex max-h-[620px] flex-col gap-2 overflow-y-auto pr-1">
               {orderHistory.map((o, i) => {
                 const cancelled = o.status === "CANCELLED";
+                const canOpenProduct = Boolean(o.productId);
 
                 return (
                   <div
                     key={o.id}
+                    onClick={() => canOpenProduct && router.push(`/product/${o.productId}`)}
                     className={`sd-rise group flex items-center gap-3 overflow-hidden rounded-xl border-l-4 px-3 py-3 transition duration-300 hover:translate-x-0.5 hover:shadow-md ${
                       cancelled
                         ? "border-l-red-500 bg-red-50/70"
                         : "border-l-emerald-500 bg-slate-50"
-                    }`}
+                    } ${canOpenProduct ? "cursor-pointer" : ""}`}
                     style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
                   >
-                    <div
-                      className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-white shadow-sm transition duration-300 group-hover:scale-105 ${
-                        cancelled
-                          ? "bg-gradient-to-br from-red-400 to-red-600"
-                          : "bg-gradient-to-br from-[#1E3A8A] to-[#0A1A44]"
-                      }`}
-                    >
-                      {cancelled ? (
-                        <XCircle className="h-5 w-5" />
-                      ) : (
-                        <Package className="h-5 w-5" />
-                      )}
-                    </div>
+                    {o.productImage ? (
+                      <img
+                        src={o.productImage}
+                        alt={o.name}
+                        className="h-11 w-11 flex-shrink-0 rounded-xl border border-slate-200 bg-white object-cover shadow-sm transition duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div
+                        className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-white shadow-sm transition duration-300 group-hover:scale-105 ${
+                          cancelled
+                            ? "bg-gradient-to-br from-red-400 to-red-600"
+                            : "bg-gradient-to-br from-[#1E3A8A] to-[#0A1A44]"
+                        }`}
+                      >
+                        {cancelled ? (
+                          <XCircle className="h-5 w-5" />
+                        ) : (
+                          <Package className="h-5 w-5" />
+                        )}
+                      </div>
+                    )}
 
                     <div className="min-w-0 flex-1">
                       <p
